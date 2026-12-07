@@ -51,6 +51,10 @@ scripts/studio.sh start    # 打开 http://127.0.0.1:8766；stop / status 停止
 - **AWS 凭证**：用这台机器的默认凭证（实例角色或 `~/.aws`）。必需的是 Bedrock 调用 Opus；部署到 S3 + CloudFront 是可选的，只在作品页点「部署」时才用到 S3 和 CloudFront 的权限。
 - **Sketchfab token**：导入 Sketchfab 模型要用。按顺序读：设置页的 Sketchfab 卡片 → 环境变量 `SKETCHFAB_TOKEN` → `~/.env` 里的 `SKETCHFAB_TOKEN=` 一行。界面上只显示掩码，代码不打印也不记日志。
 - **联网检索（可选）**：research 步骤经 AgentCore Web Search 网关检索事实。运行一次 `~/.cache/explainer-video/venv/bin/python infra/websearch/setup_gateway.py` 建网关，或在设置页填已有的网关地址。没有网关或检索失败时，research 改由 Opus 凭自己的知识写事实表，这些事实没有检索出处。
+  - **网关地址从哪里读**（按顺序）：环境变量 `EVP_WEBSEARCH_URL` → 设置页「联网检索」填的地址 → `data/websearch.json` 的 `gateway_url`（`setup_gateway.py` 建网关时写入）。`data/` 不进 git，换机器或新 clone 时这个文件不会跟过来。
+  - **已经有网关时不用再建**：比如这台机器上 explainer_video_platform 已经建过，把它的 `data/websearch.json` 复制到本仓库的 `data/`（文件里只有网关 URL 和区域，没有密钥），或者把那个 URL 填进设置页。两边共用同一个网关。
+  - **怎么确认生效**：作品页 research 步骤的备注写「检索 N 次，M 条事实」就是联网检索了；写「没有联网检索，使用模型知识」说明没有找到网关地址，`pipeline.log` 第一行会是 `research: web search not configured`。评估里的 `fact_sources`（事实有没有出处链接）也会因此不通过。
+  - 调用网关用这台机器的 AWS 凭证（IAM 签名），需要有调用该 AgentCore Gateway 的权限。
 - **路径**：数据默认在仓库的 `data/`，工具缓存默认在 `~/.cache/explainer-video`；用环境变量 `SITE_DATA`、`SITE_TOOLS`、`SITE_PYTHON` 改（旧的 `EVP_DATA`、`EVP_TOOLS`、`EVP_PYTHON` 也认，所以装过 explainer_video_platform 的机器不用重装）。
 
 测试：
