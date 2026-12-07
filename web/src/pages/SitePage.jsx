@@ -3,6 +3,20 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, isLive, STATUS, usePoll } from '../api.js'
 import { LicensePill, SITE_CSS, siteTypeLabel } from './SitesPage.jsx'
 
+// DESIGN.md meta saved on the job (docs/DESIGN_MD_CONTRACT.md §2.2).
+function DesignMdLine({ m }) {
+  if (!m) return null
+  const title = m.title || m.ref || 'DESIGN.md'
+  return (
+    <p className="muted" style={{ fontSize: 13, margin: '-4px 0 12px' }}>
+      设计规范：{m.url ? <a href={m.url} target="_blank" rel="noreferrer">{title}</a> : title}
+      {' · '}{m.source}{m.ref ? `/${m.ref}` : ''}
+      {m.license ? ` · ${m.license}` : ''}
+      {m.source === 'vibefather' && m.model ? ` · 模板由 ${m.model} 生成` : ''}
+    </p>
+  )
+}
+
 // One site job (docs/SITE_CONTRACT.md §9): steps, sample review, preview, evaluation,
 // credits, deploy (with confirmation) and the scroll recording.
 
@@ -205,7 +219,9 @@ export default function SitePage() {
   const remake = async () => {
     const j = await api('/sites', { method: 'POST', body: JSON.stringify({
       topic: job.topic, brief: job.brief, site_type: job.site_type, style_preset: job.style_preset,
-      sections: job.sections, assets: job.assets, sample_review: job.sample_review, record: job.record }) })
+      sections: job.sections, assets: job.assets, sample_review: job.sample_review, record: job.record,
+      // shortcut: pasted text is not stored in job.json, so a remake drops a pasted DESIGN.md
+      ...(job.design_md?.ref && job.design_md.source !== 'paste' ? { design_md: { source: job.design_md.source, ref: job.design_md.ref } } : {}) }) })
     nav(`/site/${j.id}`)
   }
   const type = job.site_type === 'auto'
@@ -225,6 +241,7 @@ export default function SitePage() {
         {' · '}{(job.assets || []).length ? `${job.assets.length} 个模型` : '程序化场景'}
         {job.dist ? ` · ${job.dist.files} 个文件 ${(job.dist.bytes / 1e6).toFixed(1)} MB` : ''}
       </p>
+      <DesignMdLine m={job.design_md} />
 
       <div className="job-grid">
         <div>

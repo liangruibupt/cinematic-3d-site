@@ -256,6 +256,136 @@ function ModelPicker({ picked, setPicked }) {
   )
 }
 
+// DESIGN.md as a style source (docs/DESIGN_MD_CONTRACT.md §2.2, §2.4).
+export const DMD_LICENSE = {
+  awesome: 'MIT 仓库，只借鉴写法，不复制品牌标识',
+  vibefather: 'CC BY-NC 4.0，个人非商用免费',
+  paste: '用户提供',
+}
+const DMD_MAX = 80000
+const DMD_CSS = `
+.dm-list{display:flex;flex-wrap:wrap;gap:6px;max-height:180px;overflow:auto;margin-top:8px}
+.dm-list button{border:1px solid var(--line2);background:var(--card);border-radius:99px;padding:3px 11px;cursor:pointer;font-size:12px;color:var(--ink2)}
+.dm-list button.on{border-color:var(--accent);color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.dm-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;margin-top:8px}
+.dm-card{border:1px solid var(--line2);background:var(--card);border-radius:12px;padding:0;cursor:pointer;text-align:left;overflow:hidden;display:flex;flex-direction:column}
+.dm-card.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.dm-card img,.dm-card .st-noimg{width:100%;aspect-ratio:16/10;object-fit:cover;background:#e9e0d4;display:block}
+.dm-card span{padding:8px 10px;display:flex;flex-direction:column;gap:4px}
+.dm-card b{font-size:13px}
+.dm-card small{color:var(--ink3);font-size:11px;line-height:1.4}
+.dm-model{font-family:var(--mono);font-size:11px;color:var(--ink2)}
+.dm-text{width:100%;min-height:140px;border:1px solid var(--line2);border-radius:10px;padding:8px 10px;background:#fff;font-family:var(--mono);font-size:12px;margin-top:8px}
+.dm-pre{max-height:360px;overflow:auto;white-space:pre-wrap;font-size:12px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px}
+`
+
+function useDebounced(value, ms) {
+  const [v, setV] = useState(value)
+  useEffect(() => { const t = setTimeout(() => setV(value), ms); return () => clearTimeout(t) }, [value, ms])
+  return v
+}
+
+function DmdSearch({ source, design, setDesign }) {
+  const [q, setQ] = useState('')
+  const dq = useDebounced(q.trim(), 300)
+  const [rows, setRows] = useState(null)
+  const [err, setErr] = useState(null)
+  useEffect(() => {
+    let alive = true
+    setErr(null)
+    const path = source === 'awesome'
+      ? `/sites/design-md/awesome?q=${encodeURIComponent(dq)}`
+      : `/sites/design-md/vibefather?q=${encodeURIComponent(dq)}&limit=12`
+    api(path).then((r) => { if (alive) setRows(r) }).catch((e) => { if (alive) { setErr(e.message); setRows([]) } })
+    return () => { alive = false }
+  }, [source, dq])
+  const pick = (r) => setDesign({ source, ref: r.ref, item: r })
+  return (
+    <div>
+      <div className="st-form">
+        <input className="wide" value={q} onChange={(e) => setQ(e.target.value)}
+               placeholder={source === 'awesome' ? '搜索品牌，例如 claude、cursor' : '搜索模板，例如 3d、garden、portfolio'} />
+        {rows === null && <span className="muted">加载中…</span>}
+      </div>
+      {rows && rows.length === 0 && !err && <p className="muted">没有找到。</p>}
+      {source === 'awesome'
+        ? <div className="dm-list">
+            {(rows || []).map((r) => (
+              <button key={r.ref} className={design.ref === r.ref ? 'on' : ''} onClick={() => pick(r)}>{r.title || r.ref}</button>
+            ))}
+          </div>
+        : <div className="dm-cards">
+            {(rows || []).map((r) => (
+              <button key={r.ref} className={`dm-card ${design.ref === r.ref ? 'on' : ''}`} onClick={() => pick(r)}>
+                {r.preview ? <img src={r.preview} alt="" loading="lazy" /> : <i className="st-noimg" />}
+                <span><b>{r.title || r.ref}</b>{r.tagline && <small>{r.tagline}</small>}
+                  {r.model && <em className="dm-model">{r.model}</em>}</span>
+              </button>
+            ))}
+          </div>}
+      {err && <div className="error">{err}</div>}
+    </div>
+  )
+}
+
+function DmdPreview({ source, ref_ }) {
+  const [open, setOpen] = useState(false)
+  const [data, setData] = useState(null)
+  const [err, setErr] = useState(null)
+  useEffect(() => { setData(null); setErr(null) }, [source, ref_])
+  useEffect(() => {
+    if (!open || data) return
+    let alive = true
+    api(`/sites/design-md/preview?source=${encodeURIComponent(source)}&ref=${encodeURIComponent(ref_)}`)
+      .then((d) => { if (alive) setData(d) }).catch((e) => { if (alive) setErr(e.message) })
+    return () => { alive = false }
+  }, [open, data, source, ref_])
+  return (
+    <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)} style={{ marginTop: 8 }}>
+      <summary>预览{data?.meta?.chars ? ` · ${data.meta.chars.toLocaleString()} 字符` : ''}</summary>
+      {err && <div className="error">{err}</div>}
+      {open && !data && !err && <p className="muted">加载中…</p>}
+      {data && <>
+        {data.meta?.url && <p className="muted" style={{ fontSize: 12 }}><a href={data.meta.url} target="_blank" rel="noreferrer">{data.meta.title || ref_}</a>{data.meta.note ? ` · ${data.meta.note}` : ''}</p>}
+        <pre className="dm-pre">{(data.text || '').slice(0, 4000)}{(data.text || '').length > 4000 ? '\n…' : ''}</pre>
+      </>}
+    </details>
+  )
+}
+
+function DesignMdPicker({ design, setDesign }) {
+  const src = design.source
+  const choose = (s) => setDesign({ source: s, ref: '', text: s === 'paste' ? (design.text || '') : '' })
+  const picked = src === 'paste' ? (design.text || '').trim().length > 0 : src !== 'none' && !!design.ref
+  return (
+    <div className="st-block">
+      <style>{DMD_CSS}</style>
+      <h3>设计规范（DESIGN.md，可选）</h3>
+      <p className="muted" style={{ margin: '0 0 8px' }}>DESIGN.md 决定页面长什么样（配色、字体、间距、组件），风格预置仍决定 3D 场景的光线和氛围。</p>
+      <div className="st-tabs" role="tablist" aria-label="DESIGN.md 来源">
+        {[['none', '不用'], ['awesome', 'awesome-design-md'], ['vibefather', 'VibeFather'], ['paste', '粘贴']].map(([k, l]) => (
+          <button key={k} role="tab" aria-selected={src === k} className={src === k ? 'on' : ''} onClick={() => choose(k)}>{l}</button>
+        ))}
+      </div>
+      {(src === 'awesome' || src === 'vibefather') && <DmdSearch key={src} source={src} design={design} setDesign={setDesign} />}
+      {src === 'paste' && <>
+        <textarea className="dm-text" value={design.text || ''} maxLength={DMD_MAX}
+                  onChange={(e) => setDesign({ source: 'paste', ref: '', text: e.target.value })}
+                  placeholder="把 DESIGN.md 的 Markdown 全文粘贴到这里" />
+        <div className="muted" style={{ fontSize: 12 }}>{(design.text || '').length.toLocaleString()} / {DMD_MAX.toLocaleString()} 字符</div>
+      </>}
+      {picked && <p className="muted" style={{ fontSize: 12, margin: '8px 0 0' }}>
+        已选：<b>{src === 'paste' ? '粘贴的 DESIGN.md' : design.item?.title || design.ref}</b>
+        {design.item?.model ? ` · 模板由 ${design.item.model} 生成` : ''} · 许可：{DMD_LICENSE[src]}
+      </p>}
+      {picked && src !== 'paste' && <DmdPreview source={src} ref_={design.ref} />}
+    </div>
+  )
+}
+
+const designMdBody = (d) => (d.source === 'paste' ? ((d.text || '').trim() ? { source: 'paste', text: d.text } : null)
+  : d.source !== 'none' && d.ref ? { source: d.source, ref: d.ref } : null)
+
 export function PresetSwatch({ palette }) {
   const keys = ['bg', 'ink', 'accent', 'accent2', 'dim']
   return <span className="st-sw">{keys.filter((k) => palette?.[k]).map((k) => <i key={k} style={{ background: palette[k] }} />)}</span>
@@ -272,6 +402,7 @@ export default function SitesPage() {
   const [sampleReview, setSampleReview] = useState(false)
   const [record, setRecord] = useState(false)
   const [picked, setPicked] = useState([])
+  const [design, setDesign] = useState({ source: 'none', ref: '', text: '' })
   const [sites, setSites] = useState(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState(null)
@@ -281,11 +412,14 @@ export default function SitesPage() {
   }, [])
   const start = async () => {
     if (topic.trim().length < 2) { setErr('先写一个主题'); return }
+    if (design.source !== 'none' && !designMdBody(design)) { setErr(design.source === 'paste' ? '粘贴的 DESIGN.md 是空的' : '先选一个 DESIGN.md，或选「不用」'); return }
     setBusy(true); setErr(null)
     try {
-      const j = await api('/sites', { method: 'POST', body: JSON.stringify({
-        topic: topic.trim(), brief: brief.trim(), site_type: siteType, style_preset: preset,
-        sections, sample_review: sampleReview, record, assets: picked }) })
+      const body = { topic: topic.trim(), brief: brief.trim(), site_type: siteType, style_preset: preset,
+        sections, sample_review: sampleReview, record, assets: picked }
+      const dm = designMdBody(design)
+      if (dm) body.design_md = dm
+      const j = await api('/sites', { method: 'POST', body: JSON.stringify(body) })
       nav(`/site/${j.id}`)
     } catch (e) { setErr(e.message); setBusy(false) }
   }
@@ -337,6 +471,9 @@ export default function SitesPage() {
           ))}
         </div>
       </div>
+
+      <DesignMdPicker design={design} setDesign={setDesign} />
+      {err && design.source !== 'none' && <div className="error">{err}</div>}
 
       <ModelPicker picked={picked} setPicked={setPicked} />
 
