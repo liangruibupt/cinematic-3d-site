@@ -2,6 +2,7 @@
 
 /api/sites                       GET list, POST create
 /api/sites/presets               GET style presets (site/presets/*.json)
+/api/sites/design-md/awesome|vibefather|preview  GET DESIGN.md sources (docs/DESIGN_MD_CONTRACT.md)
 /api/sites/assets                GET site assets (data/sites/_assets/*/asset.json)
 /api/sites/assets/library        GET library models; POST import one   (app.assets, read only)
 /api/sites/assets/sketchfab/info GET license + metadata of a Sketchfab model before importing
@@ -31,11 +32,12 @@ import uuid
 from pathlib import Path
 from typing import Literal, Optional
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, Field
 
+from . import design_md as DMD
 from . import pipeline as P
 
 router = APIRouter(prefix="/api/sites")
@@ -97,6 +99,12 @@ class AssetRef(BaseModel):
     role: Literal["hero", "support"] | None = None
 
 
+class DesignMdIn(BaseModel):
+    source: Literal["awesome", "vibefather", "paste"]
+    ref: str = Field(default="", max_length=64)
+    text: str = Field(default="", max_length=80000)
+
+
 class SiteIn(BaseModel):
     topic: str = Field(min_length=2, max_length=500)
     brief: str = Field(default="", max_length=8000)
@@ -109,11 +117,13 @@ class SiteIn(BaseModel):
     record: bool = False
     record_seconds: int = Field(default=30, ge=5, le=120)
     local_only: bool = False
+    design_md: Optional[DesignMdIn] = None
 
 
 def summary(job: dict) -> dict:
     keys = ("id", "topic", "title", "site_type", "site_type_resolved", "style_preset", "preset_id",
-            "status", "created", "updated", "sections", "eval", "deploy", "recorded", "local_only")
+            "status", "created", "updated", "sections", "eval", "deploy", "recorded", "local_only",
+            "design_md")
     return {k: job.get(k) for k in keys} | {
         "preview_url": f"/sites/{job['id']}/" if job.get("dist") else None}
 
@@ -141,6 +151,12 @@ def create_site(body: SiteIn):
     for r in rows:
         r["role"] = r["role"] or "support"
     local_only = body.local_only or any(r["deploy_ok"] is False for r in rows)
+    dmd = None
+    if body.design_md:
+        try:
+            dmd = DMD.fetch(body.design_md.source, body.design_md.ref, body.design_md.text)
+        except DMD.DesignMdError as e:
+            raise HTTPException(e.status, str(e)) from None
     try:
         return P.create_job(P.new_id(), body.topic.strip(), body.brief.strip(),
                             language=body.language, site_type=body.site_type,
@@ -148,9 +164,35 @@ def create_site(body: SiteIn):
                             assets=[{"id": r["id"], "role": r["role"]} for r in rows],
                             sections=body.sections, sample_review=body.sample_review,
                             record=body.record, record_seconds=body.record_seconds,
-                            local_only=local_only)
+                            local_only=local_only, design_md=dmd)
     except ValueError as e:
         raise HTTPException(422, str(e)) from None
+
+
+# ---------------------------------------------------------------- DESIGN.md sources
+# (docs/DESIGN_MD_CONTRACT.md §2.2) registered before /{site_id} so "design-md" is not an id
+
+def _dmd(fn, *a):
+    try:
+        return fn(*a)
+    except DMD.DesignMdError as e:
+        raise HTTPException(e.status, str(e)) from None
+
+
+@router.get("/design-md/awesome")
+def design_md_awesome(q: str = Query("", max_length=100)):
+    return _dmd(DMD.list_awesome, q)
+
+
+@router.get("/design-md/vibefather")
+def design_md_vibefather(q: str = Query("", max_length=100), limit: int = Query(20, ge=1, le=50)):
+    return _dmd(DMD.search_vibefather, q, limit)
+
+
+@router.get("/design-md/preview")
+def design_md_preview(source: Literal["awesome", "vibefather"], ref: str = Query(..., max_length=64)):
+    text, meta = _dmd(DMD.fetch, source, ref)
+    return {"meta": meta, "text": text}
 
 
 # ---------------------------------------------------------------- presets
@@ -425,7 +467,8 @@ def asset_thumb(aid: str):
 def get_site(site_id: str):
     job = _job(site_id)
     metas = P.used_assets(site_id) if job.get("assets") else []
-    return job | {"preview_url": f"/sites/{site_id}/" if (P.site_dir(site_id) / "dist" / "index.html").exists() else None,
+    return job | {"design_md": job.get("design_md"),
+                  "preview_url": f"/sites/{site_id}/" if (P.site_dir(site_id) / "dist" / "index.html").exists() else None,
                   "credits": P.credits_rows(metas),
                   "credits_url": f"/sites/{site_id}/credits.html"
                   if (P.site_dir(site_id) / "dist" / "credits.html").exists() else None}
