@@ -17,9 +17,9 @@ import traceback
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from .. import pipeline as _core
+from .. import paths
 
-ROOT = _core.DATA / "sites"          # data/sites/<id>/ ; tests monkeypatch it
+ROOT = paths.DATA / "sites"          # data/sites/<id>/ ; tests monkeypatch it
 PRESETS = Path(__file__).resolve().parent / "presets"
 SITE_ID = re.compile(r"[0-9]{8}-[0-9]{6}-[0-9a-f]{6}")
 SITE_TYPES = ("auto", "showcase", "story", "place", "brand")

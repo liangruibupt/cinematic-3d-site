@@ -12,7 +12,7 @@ import subprocess
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from .. import pipeline as _core
+from .. import paths
 from . import pipeline as P
 
 ORIGIN = "http://site.invalid"
@@ -51,7 +51,7 @@ def record_dist(dist: Path, out: Path, *, seconds: float = 30, fps: int = 30, wi
     ctype = _types()
     errors: list[str] = []
     tmp = out.with_suffix(".part.mp4")
-    ff = subprocess.Popen([_core.FFMPEG, "-y", "-v", "error", "-f", "image2pipe", "-framerate", str(fps),
+    ff = subprocess.Popen([paths.FFMPEG, "-y", "-v", "error", "-f", "image2pipe", "-framerate", str(fps),
                            "-c:v", "png", "-i", "-", "-vf", f"scale={width}:{height}",
                            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", "-preset", "medium",
                            "-r", str(fps), "-movflags", "+faststart", str(tmp)],
