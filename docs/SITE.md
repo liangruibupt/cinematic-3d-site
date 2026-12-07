@@ -50,7 +50,7 @@ plan 和 assets 并行：plan 只需要模型的包围盒和部件列表。所�
 | key | 名称 | 做法 |
 |---|---|---|
 | `research` | 理解需求 + 联网检索 | 复用 Canvas 的 `app.canvas.research`（[server/app/canvas/research.py](../server/app/canvas/research.py)，网关见 [infra/websearch/](../infra/websearch/)）：Opus 写检索词，AgentCore Web Search 检索，只留检索结果里写明的事实（带来源） |
-| `plan` | Opus 5.5 规划网站（节、镜头、文案） | 一次 Opus 调用写 `plan.json`（[规划格式](#规划-plan)），`normalise` 去掉不存在的事实和资产 id、把 kind 和 ease 映射到允许的值；`validate_plan` 有问题时带着问题修一次；最后兜底：截短超长文案，把进了模型包围盒的相机点沿包围盒中心方向推出去。仍有问题写进 `plan_problems.json`，任务继续 |
+| `plan` | Opus 5.5 规划网站（节、镜头、文案） | 一次 Opus 调用写 `plan.json`（[规划格式](#规划plan)），`normalise` 去掉不存在的事实和资产 id、把 kind 和 ease 映射到允许的值；`validate_plan` 有问题时带着问题修一次；最后兜底：截短超长文案，把进了模型包围盒的相机点沿包围盒中心方向推出去。仍有问题写进 `plan_problems.json`，任务继续 |
 | `assets` | 导入与优化模型（真实尺寸、减面压缩） | 和 plan 并行（测试用 barrier 证明确实并行）。见[模型](#模型) |
 | `design` | 样张与设计约定 | 写 `theme.json` 和一节样板 `sections/<id>.js`；样板由代码挑信息最多的节（不是 hero / outro，不是第一节或最后一节）。截图 5 个 p 值 + 一次视觉检查，最多 2 轮，第一轮没有 error 就结束 |
 | `sample_review` | 人工确认样张 | 只在勾选时运行：任务停在「等待确认」，可以通过或带意见重做（最多 3 次），意见优先级最高 |
@@ -68,9 +68,10 @@ plan 和 assets 并行：plan 只需要模型的包围盒和部件列表。所�
 
 | 文件 | 内容 |
 |---|---|
-| `job.json` | 步骤、状态、备注，结构和讲解视频的任务一样；另有 `site_type`、`style_preset`、`preset_id`、`local_only`、`eval`、`deploy` |
+| `job.json` | 步骤、状态、备注，结构和讲解视频的任务一样；另有 `site_type`、`style_preset`、`preset_id`、`local_only`、`eval`、`deploy`、`design_md`（DESIGN.md 的来源信息或 null） |
 | `research/` | 检索词、检索结果、`facts.json` |
 | `plan.json`、`plan_problems.json` | 规划；修完仍有的问题 |
+| `design_md.md`、`design_md.json` | 可选的 DESIGN.md 全文和来源信息（见 [DESIGN.md 设计规范](#designmd-设计规范)） |
 | `theme.json` | 设计约定（配色、字体、字号、mood、后期、文案栏位置） |
 | `design/` | 样板节的截图和 `sample.json`（视觉检查结果） |
 | `sections/<id>.js` | 每一节的模块源码 |
@@ -284,6 +285,50 @@ T1 带运动重新生成一次：683 秒、$3.49。之后的修复轮修掉暗�
 
 来源：awesome-opus5-5-videos 里的 Three.js 条目（@YouWareAI、@mdaman010、@pagustafsson、@alexalbert__、@heyiamnick、@Gdgtify）和 [video-shotcraft](https://github.com/Vincentwei1021/video-shotcraft) 的美学规则（R1、R3、R4、Q3、Q4、Q6、Q7、Q11）；描述是我们自己提炼的，每个预置的 `source` 字段写明出处。
 
+## DESIGN.md 设计规范
+
+新增于 2026-12-07。接口约定见 [DESIGN_MD_CONTRACT.md](DESIGN_MD_CONTRACT.md)，代码在 [server/app/site/design_md.py](../server/app/site/design_md.py)（取文件和保存）、`design.py`（进设计提示词）、`workers.py`（各节的简短规则）、`evaluate.py`（许可证页）。实测结果在第一次真实运行后补上。
+
+一个任务可以带一份 `DESIGN.md`：纯 Markdown 的设计规范（配色、字体、间距、组件、该做和不该做的事），告诉 agent 页面应该长什么样。来源介绍见 [README](../README.md#设计规范designmd)。
+
+### 来源和取用地址
+
+只连下面这些地址，不连别的主机，不带任何 token：
+
+| source | ref | 地址 | 许可证记录 |
+|---|---|---|---|
+| `awesome` | 品牌目录名，如 `claude` | 列表 `https://api.github.com/repos/VoltAgent/awesome-design-md/contents/design-md`；文件 `https://raw.githubusercontent.com/VoltAgent/awesome-design-md/main/design-md/<ref>/DESIGN.md` | `MIT（awesome-design-md 仓库）`，附说明：描述的是该品牌的视觉风格，借鉴规则，不照搬标志、名称和文案 |
+| `vibefather` | 模板 slug，如 `3d-flower-garden-toy` | 列表和搜索 `https://vibefather.ai/api/v1/templates?limit=N&q=`；模板信息 `https://vibefather.ai/api/v1/templates/<ref>`；文件 `https://vibefather.ai/api/v1/templates/<ref>/design` | `CC BY-NC 4.0（VibeFather，个人非商用免费）`，并记下生成该模板的模型（`model`） |
+| `paste` | 空 | 用户粘贴的文本 | `用户提供` |
+
+- `ref` 必须匹配 `^[a-z0-9][a-z0-9._-]{0,63}$`。
+- 全文最多 80,000 字符，超过直接报错，不悄悄截断。HTTP 超时 20 秒。
+- 缓存：awesome-design-md 的品牌列表缓存 24 小时；VibeFather 搜索结果按（关键词、条数）缓存 1 小时。
+- 错误码：未知的 ref 是 404，输入不合法是 422，上游出错是 502。`POST /api/sites` 在建任务之前就取文件，取不到时直接返回这些状态码，不建任务。
+
+保存在任务目录：`design_md.md`（全文）和 `design_md.json`（`source`、`ref`、`title`、`url`、`license`、`note`、`model`、`chars`、`fetched`）。`job.json` 的 `design_md` 只存这份来源信息，`summary()` 和 `GET /api/sites/{id}` 也返回它（没有时为 null）。
+
+### 优先级
+
+人工意见 > `DESIGN.md`（页面上的一切：配色、字体、间距、卡片、按钮、标注、该做和不该做的事）> 风格预置（3D 场景：mood、灯光、后期、文案栏位置、标注样式）。带 `DESIGN.md` 且 `style_preset=auto` 时，预置照常自动挑，只提供 3D 的样子。
+
+### 进入提示词
+
+- **设计**：`design.design_md_text(text, meta, limit=12000)` 写一段 `## DESIGN.md (<标题>, <source>/<ref>)`，带上面的优先级和字体规则；`design_user` 把它放在规划之后、预置之前。超过 12,000 字符时，先保留所有标题和 Colors、Typography、Layout、Components、Do's / Don'ts 这几节，再截断其余部分，并在文中注明已截断。
+- **各节 sub-agent**：每节的任务说明里带一段简短的 `design_rules`（≤ 2,500 字符：Do's 和 Don'ts 加字体层级），让写各节的 sub-agent 也按它来。
+
+### 字体不联网
+
+网站是离线的静态文件。`DESIGN.md` 里写的网络字体换成本地和系统字体栈，并带中文字体兜底；不加字体 CDN，不用 `@import`。
+
+### 许可证和署名
+
+许可证页 `credits.html` 有一节「设计规范」：标题和链接、许可证、说明，VibeFather 的还写生成该模板的模型。
+
+- VibeFather：CC BY-NC 4.0，个人非商用免费。
+- awesome-design-md：仓库是 MIT，但每份文件描述一个真实品牌的视觉风格；借鉴其中的规则，不照搬品牌的标志、名称和文案。
+- 粘贴：记为「用户提供」。
+
 ## 评估
 
 代码在 `server/app/site/evaluate.py`：`evaluate(site_dir, ...)` 写 `eval/report.json`、`eval/report.md`（中文表格）和 `dist/credits.html`，返回 `{passed, deployable, local_only, failed, soft_failed, skipped, checks, credits}`。某一项检查自己出错时记在这一项上，报告照常写。截图每节 3 张（p = 0.15、0.5、0.85）。
@@ -306,7 +351,7 @@ T1 带运动重新生成一次：683 秒、$3.49。之后的修复轮修掉暗�
 
 ## 许可证页
 
-`dist/credits.html`，`index.html` 链接到它，它也链接回首页。每个模型一行：名称和链接、作者和主页、许可证和许可证链接、「已修改」说明（原始 → 网页三角形数、压缩和贴图格式）、署名行；另列 three.js 的 MIT 许可证。所有值都做 HTML 转义。没有模型时写明没有用第三方模型。
+`dist/credits.html`，`index.html` 链接到它，它也链接回首页。每个模型一行：名称和链接、作者和主页、许可证和许可证链接、「已修改」说明（原始 → 网页三角形数、压缩和贴图格式）、署名行；另列 three.js 的 MIT 许可证；用了 DESIGN.md 时另有一节「设计规范」（见 [DESIGN.md 设计规范](#许可证和署名)）。所有值都做 HTML 转义。没有模型时写明没有用第三方模型。
 
 ## 预览
 
@@ -331,7 +376,7 @@ T1 带运动重新生成一次：683 秒、$3.49。之后的修复轮修掉暗�
 ## 在网页里用
 
 1. `scripts/studio.sh start`，打开 http://127.0.0.1:8766 的「3D 网站」页（`/site`）。
-2. 写主题和 brief（可选），选网站类型（默认「自动」）、节数（4–10，默认 6）和风格预置卡片（默认「自动」）。
+2. 写主题和 brief（可选），选网站类型（默认「自动」）、节数（4–10，默认 6）和风格预置卡片（默认「自动」）。可选「设计规范（DESIGN.md，可选）」：不用 / awesome-design-md / VibeFather / 粘贴（见 [DESIGN.md 设计规范](#designmd-设计规范)）。
 3. 选模型：已导入的模型（主角 / 配角、许可证标记），或在标签页里粘贴 Sketchfab 链接（先看许可证卡片再导入）、从素材库选、上传 GLB。不选模型也可以。
 4. 可选「样张需人工确认」和「录屏」，点开始。
 5. 作品页（`/site/:id`）显示步骤；等待确认时看样张截图，通过或写意见重做。完成后看 iframe 预览、评估报告、许可证表（链接到 `credits.html`），可以录屏、下载，或点「部署」。

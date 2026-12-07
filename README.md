@@ -1,6 +1,6 @@
 # cinematic-3d-site
 
-一个主题 + 可选的 3D 模型（Sketchfab CC 模型、素材库或上传的 GLB，也可以不用模型）→ 滚动叙事的电影感静态网站。Opus 5.5 规划每节的镜头和文案，sub-agent 并行写各节、截图自查，再统一检查、评估、生成许可证页；可选录屏 MP4 和一键部署到 S3 + CloudFront。6 个风格预置。
+一个主题 + 可选的 3D 模型（Sketchfab CC 模型、素材库或上传的 GLB，也可以不用模型）→ 滚动叙事的电影感静态网站。Opus 5.5 规划每节的镜头和文案，sub-agent 并行写各节、截图自查，再统一检查、评估、生成许可证页；可选录屏 MP4 和一键部署到 S3 + CloudFront。6 个风格预置；页面界面还可以按一份 [DESIGN.md](#设计规范designmd) 设计规范来写。
 
 本仓库从 [explainer_video_platform](https://github.com/liangruibupt/explainer_video_platform) 拆分出来（原来的 `/site` 页面，PR #59、#60、#61），用 `git filter-repo` 保留了这部分代码的提交历史。原来引用平台的共用代码（Opus 调用、Canvas 的检索 / sub-agent / 统一检查、转台渲染、联网检索网关）已复制到本仓库，可以单独运行。拆分的约定见 [docs/SPLIT_CONTRACT.md](docs/SPLIT_CONTRACT.md)。
 
@@ -23,9 +23,47 @@
 
 **参考案例**
 
-- **[VibeFather](https://vibefather.ai/)**：用 AI 编程工具做网站的模板库，有一千多个在线演示站（落地页、作品集、电商、3D / WebGL、浏览器小游戏等）。每个案例都标出生成它的模型和工具（Opus 5.5、GPT-6.1、Gemini 4、GLM-5.4、Kimi K3.1、MiniMax M4、DeepSeek V4.1 等），并附上生成它的完整提示词和一份 `DESIGN.md` 设计规范（颜色、字体、间距、组件、动效）。同一提示词还有不同模型的对比页。可以用来参考风格预置、提示词写法和各模型做网站的效果。演示、`DESIGN.md` 和大部分提示词按 CC BY-NC 4.0 免费用于个人非商用；商用和 Pro 提示词、演示源码需要付费。
+VibeFather 和 awesome-design-md 的 `DESIGN.md` 可以直接在生成器里选用，见[设计规范：DESIGN.md](#设计规范designmd)。
+
+- **[VibeFather](https://vibefather.ai/)**：1,240 个网站模板，每个都附带完整提示词，并标注用的是哪个模型（包括 GLM-5.4、Kimi K3.1 Pro、Opus 5.5 等）。站上有同一提示词交给不同模型生成的并排对比，也有 10 个模型的"鹈鹕骑自行车" SVG 基准。每个模板配一份 DESIGN.md，可以通过 Skill、MCP 或 npx vibefather add 取用，个人非商用免费。
 - **[桜幻想 Sakura Fantasy](https://sakura.billpwchan.art/)**（[源码](https://github.com/billpwchan/sakura-fantasy)）：在浏览器里实时渲染的日本河谷乘船之旅，three.js 加约 1 万行原生 JavaScript，不用引擎和框架。七个场景（晨雾浅滩、樱花道、朱红太鼓桥、五重塔村、竹林峡、千本鸟居、湖中鸟居），四季、任意时刻、五种天气；植物来自日本真实植物的 CC0 扫描，船夫用双骨骼 IK 摇橹，水面有拉伸碎裂的倒影和船尾波；配乐按地点、季节和时刻实时作曲（筝、尺八、笙，加京都等地的寺院和庭园录音）。作者说明全部代码、着色器、Blender 资产脚本和音频构建由 Claude Code 编写，自己负责方向和按截图、真机帧时间审阅。可参考镜头叙事、光照天气、水面、实时配乐和性能分级加载的做法。代码 MIT，资产各自许可（CC0、公有领域和少量 CC BY）。
-- **[awesome-design-md](https://github.com/VoltAgent/awesome-design-md)**：VoltAgent 整理的 `DESIGN.md` 合集，134 份，从知名网站（Anthropic、OpenAI、Runway、Cursor、GitHub、Svelte 等）分析出来的设计系统，按 AI 平台、开发工具等分类。`DESIGN.md` 是给 AI 读的纯 Markdown 设计规范：配色、字体、间距、组件和规则写在一个文件里，放进项目根目录，让编程 agent 按它生成风格一致的界面（`AGENTS.md` 管怎么构建，`DESIGN.md` 管长什么样）。可以参考它的结构来写我们风格预置的设计约定。仓库 MIT 许可；文件描述的是各品牌的视觉风格，生成网站时借鉴写法，不照搬品牌标识。
+- **[awesome-design-md](https://github.com/VoltAgent/awesome-design-md)**：从真实品牌网站提炼出来的 DESIGN.md 合集，覆盖 Claude、OpenAI、Cursor 等。DESIGN.md 告诉 Agent 页面"应该长什么样"，AGENTS.md 告诉它"怎么构建"，两者是互补的。
+
+## 设计规范：DESIGN.md
+
+`DESIGN.md` 是一份纯 Markdown 的设计规范：配色、字体、间距、组件、该做和不该做的事写在一个文件里，告诉 agent 页面应该长什么样。`AGENTS.md` 告诉 agent 怎么构建，两者互补。生成网站时可以选一份 `DESIGN.md`，网页的界面（文字、卡片、按钮、标注）按它来写。接口约定见 [docs/DESIGN_MD_CONTRACT.md](docs/DESIGN_MD_CONTRACT.md)，实现细节见 [docs/SITE.md](docs/SITE.md#designmd-设计规范)。
+
+两个来源：
+
+- **[VibeFather](https://vibefather.ai/)**：1,240 个网站模板，每个都附带完整提示词，并标注用的是哪个模型（包括 GLM-5.4、Kimi K3.1 Pro、Opus 5.5 等）。站上有同一提示词交给不同模型生成的并排对比，也有 10 个模型的"鹈鹕骑自行车" SVG 基准。每个模板配一份 DESIGN.md，可以通过 Skill、MCP 或 npx vibefather add 取用，个人非商用免费。
+- **[awesome-design-md](https://github.com/VoltAgent/awesome-design-md)**：从真实品牌网站提炼出来的 DESIGN.md 合集，覆盖 Claude、OpenAI、Cursor 等。DESIGN.md 告诉 Agent 页面"应该长什么样"，AGENTS.md 告诉它"怎么构建"，两者是互补的。
+
+**在生成器里用**：新建页有「设计规范（DESIGN.md，可选）」，四个选项：
+
+- **不用**（默认）：和以前一样，只按风格预置设计。
+- **awesome-design-md**：列出仓库里的品牌，可以搜索，选一个品牌。
+- **VibeFather**：输入关键词搜模板，结果显示标题、简介、生成它的模型和预览图。
+- **粘贴**：直接粘贴一份自己的 `DESIGN.md`。
+
+选好后显示许可证，可以展开看全文。作品页显示用的是哪份、链接、许可证，VibeFather 的还显示生成它的模型。
+
+接口：`POST /api/sites` 的请求体加可选的 `design_md: {source, ref?, text?}`，`source` 是 `awesome`、`vibefather` 或 `paste`；`ref` 是品牌目录名（如 `claude`）或模板 slug（如 `3d-flower-garden-toy`），`paste` 时用 `text`。服务端先取到文件再建任务，取不到就返回错误。另有三个查询接口：
+
+- `GET /api/sites/design-md/awesome?q=`：awesome-design-md 的品牌列表
+- `GET /api/sites/design-md/vibefather?q=&limit=`：搜 VibeFather 模板
+- `GET /api/sites/design-md/preview?source=&ref=`：取一份 `DESIGN.md` 的全文和来源信息（粘贴的不用预览）
+
+**优先级**：人工意见（样张确认时写的）最高；`DESIGN.md` 管页面界面（配色、字体、间距、卡片、按钮、标注、该做和不该做的事）；风格预置管 3D 场景（mood、灯光、后期、文案栏位置、标注样式）。选了 `DESIGN.md` 又选「自动」预置时，预置照常自动挑，只提供 3D 的样子。
+
+**字体不联网**：网站是离线的静态文件。`DESIGN.md` 里写的网络字体换成本地和系统字体栈，并带中文字体兜底，不加字体 CDN，也不用 `@import`。
+
+**许可证**：
+
+- VibeFather 的 `DESIGN.md` 是 CC BY-NC 4.0，个人非商用免费；用了哪份记在网站的许可证页，同时记下生成该模板的模型。商用要另外看 VibeFather 的条款。
+- awesome-design-md 仓库是 MIT，但每份文件描述的是一个真实品牌的视觉风格：借鉴其中的规则，不照搬品牌的标志、名称和文案。
+- 粘贴的记为「用户提供」。
+
+**存在哪里**：任务目录 `data/sites/<id>/design_md.md`（全文）和 `design_md.json`（来源、链接、许可证、模型、字数、取用时间）；`job.json` 的 `design_md` 只存来源信息，不存全文。生成的网站许可证页 `credits.html` 有一节「设计规范」列出这些信息。
 
 ## 快速开始
 
@@ -80,7 +118,7 @@ cd server && ~/.cache/explainer-video/venv/bin/python -m pytest -q tests
 | `infra/websearch/` | AgentCore Web Search 网关的建立脚本 |
 | `web/` | Vite + React 网页：3D 网站列表和详情、设置 |
 | `scripts/studio.sh` | `start` / `stop` / `status`，端口 8766 |
-| `docs/` | [SITE.md](docs/SITE.md)（设计和实测）、[SITE_CONTRACT.md](docs/SITE_CONTRACT.md)（接口约定）、[SPLIT_CONTRACT.md](docs/SPLIT_CONTRACT.md)（拆分约定） |
+| `docs/` | [SITE.md](docs/SITE.md)（设计和实测）、[SITE_CONTRACT.md](docs/SITE_CONTRACT.md)（接口约定）、[DESIGN_MD_CONTRACT.md](docs/DESIGN_MD_CONTRACT.md)（DESIGN.md 风格来源的接口约定）、[SPLIT_CONTRACT.md](docs/SPLIT_CONTRACT.md)（拆分约定） |
 
 ## 与 explainer_video_platform 的区别
 

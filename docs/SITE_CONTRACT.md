@@ -32,7 +32,7 @@ Branch `feat/site-generator`（从 master 3d6877f 开）。本文件先定各部
 ## 2. 流程
 
 ```
-需求（主题、brief、风格、模型列表）
+需求（主题、brief、风格、模型列表，可选 DESIGN.md）
  → research（复用 app.canvas.research：AgentCore Web Search，事实带出处）
  → plan（Opus：SitePlan，§4）
  → assets（导入 / 校验 / 缩放到真实尺寸 / 减面压缩，§3）          ┐ plan 和 assets 并行，plan 只需要模型的尺寸和部件列表
@@ -164,6 +164,10 @@ def make_design(sd: "SiteContext", log=None, feedback=None, preset: dict | None 
     # 写 theme.json + 样板节 sections/<id>.js；样板选信息最多的非 hero / outro 节。截图 5 个 p 值 + 一次视觉检查，≤2 轮，
     # 第一轮没有 error 就结束。feedback = 人工意见，优先级最高。
 ```
+> 2026-12-07 新增：任务可以带一份 DESIGN.md（`POST /api/sites` 的 `design_md` 字段，`job.json` 的 `design_md`，
+> 任务目录的 `design_md.md` / `design_md.json`）。它管页面界面，风格预置管 3D 场景，人工意见仍然最高。
+> 接口、取用地址和优先级见 [DESIGN_MD_CONTRACT.md](DESIGN_MD_CONTRACT.md)。
+
 `theme.json`：`{palette: {bg, ink, dim, accent, accent2}, font: {head, body}, type: {h1, h2, body, label}（rem）,
 moods: {<name>: {light, env, fog, ground, sky}}, mood_default, post: {bloom, dof, grain, vignette},
 layout: "left|right|center"（文案栏位置）, hotspot_style, notes}`。`moods` 由主题决定，运行时 kit 的
