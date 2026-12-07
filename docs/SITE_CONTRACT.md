@@ -3,6 +3,12 @@
 Branch `feat/site-generator`（从 master 3d6877f 开）。本文件先定各部分之间的接口，再并行实现，最后集成验收。
 每个部分只改 §10 里属于自己的文件。界面文字用中文，代码注释用英文。
 
+> 这份约定写于 [explainer_video_platform](https://github.com/liangruibupt/explainer_video_platform)（PR #59），记录的是当时的设计，
+> 分支、提交号和「工作室」都指平台。拆分成本仓库后：`app.llm`、`app.canvas.*` 从「导入平台的模块」变成复制到本仓库的
+> [server/app/llm.py](../server/app/llm.py) 和 [server/app/canvas/](../server/app/canvas/)；`app.assets` 是本仓库自己的素材库
+> （`data/library/`）；转台视频由 [server/app/previs/assets_build.py](../server/app/previs/assets_build.py) 用 Playwright 渲染，不依赖 Remotion；
+> 图生 3D（`app.mesh`）没有搬过来；服务端口 8766。详见 [SPLIT_CONTRACT.md](SPLIT_CONTRACT.md)。
+
 ## 1. 目标和范围
 
 **通用能力**：任意主题 + 任意来源的 3D 模型（可以没有模型，用程序生成的场景）→ 一个滚动叙事的电影感 3D 静态网站。
@@ -67,7 +73,7 @@ Opus 调用一律经 `app.llm`（`ask` / `ask_images` / `converse_tools`）。�
 - `raw.glb` 和 `web.glb` 都**不提交到 git**（`data/` 已在 gitignore）。仓库里只提交小的测试夹具（自己生成的简单 GLB）。
 - 尺寸：按 `real_size_m`（来自 research 的事实，或用户填写；没有时保持原尺寸并在报告里提示）等比缩放；`up` / `forward` 归一化后底面落在 y=0。
 - 减面压缩：`web.glb` 的三角形预算默认 15 万（主角）/ 3 万（配角），meshopt 压缩，贴图最长边 2048、转 WebP（KTX2 有现成
-  编码器时用 KTX2）。工具用 `@gltf-transform/*` + meshoptimizer（`infra/previs` 已有 core/extensions；需要新增包时写进
+  编码器时用 KTX2）。工具用 `@gltf-transform/*` + meshoptimizer（平台的 [infra/previs](https://github.com/liangruibupt/explainer_video_platform/tree/master/infra/previs) 已有 core/extensions；需要新增包时写进
   `infra/site/packages.txt` 和 `infra/site/setup.sh`，钉版本）。
 - `parts`：从节点名和包围盒自动提取前 30 个有名字的节点（名字、中心点、包围盒），给 plan 用来放标注。
 
@@ -182,7 +188,7 @@ layout: "left|right|center"（文案栏位置）, hotspot_style, notes}`。`mood
 
 风格预置：`server/app/site/presets/<id>.json`，格式同 theme.json 加 `name/summary/best_for`，和主题无关、可以组合到任何
 主题上。第一版至少 6 个，覆盖不同的网站类型：`dark-showroom` 暗场展厅、`studio-white` 白色影棚、`golden-hour` 户外黄昏、
-`blueprint` 工程蓝图、`night-neon` 夜景霓虹、`minimal-editorial` 极简杂志。可以参考 Canvas 画风预置（同样的
+`blueprint` 工程蓝图、`night-neon` 夜景霓虹、`minimal-editorial` 极简杂志。可以参考 Canvas 画风预置（[CANVAS_PRESETS.md](https://github.com/liangruibupt/explainer_video_platform/blob/master/docs/CANVAS_PRESETS.md)，同样的
 来源：awesome-opus5-5-videos 里的 Three.js 条目和 video-shotcraft 的美学规则），只写我们自己提炼的描述并注明来源。
 用户在界面上选预置或「自动」，和 Canvas 一样。
 
