@@ -371,6 +371,10 @@ def section_brief(ctx: SiteContext, sid: str) -> dict:
     claims = facts_of(ctx.facts, s.get("facts") or [])
     if claims:
         keep["facts"] = claims
+    from . import design as D   # lazy: design imports this module
+    rules = D.design_rules(D.load_design_md(ctx.d)[0])
+    if rules:
+        keep["design_rules"] = rules
     return keep
 
 

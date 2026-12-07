@@ -38,6 +38,7 @@ STEP_TOKENS = 32000
 SAMPLE_LINES = 220
 MAX_TRIS, MAX_CALLS = 400_000, 300       # §8 budget, checked per still
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$|^#[0-9a-fA-F]{3}$")
+FONT_UNSAFE = re.compile(r"url\s*\(|@import|//|[;{}<>\\]", re.I)
 SKIP_KINDS = ("hero", "outro")
 PALETTE_KEYS = ("bg", "ink", "dim", "accent", "accent2")
 MOOD_KEYS = ("light", "env", "fog", "ground", "sky")
@@ -334,8 +335,12 @@ def normalize_theme(raw: dict | None, base: dict | None = None,
             problems.append(f"palette.{k}: {v!r} is not #rrggbb (reset)")
             t["palette"][k] = (base.get("palette") or {}).get(k) or DEFAULT_THEME["palette"][k]
     for k in ("head", "body"):
-        if not str(t["font"].get(k) or "").strip():
-            t["font"][k] = DEFAULT_THEME["font"][k]
+        f = str(t["font"].get(k) or "").strip()
+        if f and FONT_UNSAFE.search(f):
+            # the site is offline (DESIGN_MD_CONTRACT §1): a font list never loads anything
+            problems.append(f"font.{k}: {f[:80]!r} loads a resource (reset to a local stack)")
+            f = ""
+        t["font"][k] = f or DEFAULT_THEME["font"][k]
     for k, (lo, hi, d) in TYPE_CLAMP.items():
         t["type"][k] = _num(t["type"].get(k), lo, hi, d)
     t["post"] = _post(t["post"], DEFAULT_THEME["post"], problems)
@@ -511,6 +516,146 @@ def preset_text(preset: dict) -> str:
     return head + (str(preset.get("prompt") or "").strip() + "\n" if preset.get("prompt") else "") + txt
 
 
+# ---- DESIGN.md (docs/DESIGN_MD_CONTRACT.md §1, §2.3) -----------------------------------------
+
+MD_HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
+MD_PRIORITY = re.compile(r"colou?r|palette|typograph|font|layout|spacing|grid|component"
+                         r"|do'?s|don'?t|颜色|色彩|配色|字体|排版|布局|间距|组件|禁忌", re.I)
+MD_DOS = re.compile(r"do'?s|don'?t|禁忌|注意事项|应该|不要", re.I)
+MD_TYPE = re.compile(r"typograph|font|字体|排版", re.I)
+RULES_LIMIT = 2500
+FONT_RULE = (
+    "Fonts: the site is offline. Never use a font URL, @font-face, @import or a font CDN. Map "
+    "each web font the DESIGN.md names to the closest local/system stack with CJK fallbacks: "
+    'serif -> "Noto Serif CJK SC","Songti SC","Source Han Serif SC",serif; '
+    'sans -> "Noto Sans CJK SC","PingFang SC",system-ui,sans-serif; '
+    "mono -> ui-monospace,monospace. Keep its weights, sizes and hierarchy.")
+
+
+def load_design_md(d: Path) -> tuple[str | None, dict | None]:
+    """design_md.load(d) (task 1's module, imported lazily); (None, None) when none."""
+    if not d:
+        return None, None
+    try:
+        from . import design_md
+    except ImportError:
+        # shortcut: tolerate design_md.py not being merged yet; drop once it is on master
+        if not (Path(__file__).parent / "design_md.py").exists():
+            return None, None
+        raise
+    text, meta = design_md.load(Path(d))
+    return (text or None), (meta if text else None)
+
+
+def _front_matter(text: str) -> tuple[str, str]:
+    """VibeFather-style '---\\n<yaml>\\n---' at the top -> (front matter incl. fences, rest)."""
+    m = re.match(r"\A\ufeff?---[ \t]*\n.*?\n---[ \t]*(?:\n|\Z)", text, re.S)
+    return (m.group(0).rstrip() + "\n", text[m.end():]) if m else ("", text)
+
+
+def _md_blocks(body: str) -> list[dict]:
+    """Markdown -> [{heading, level, path (heading texts down to this one), body}]; the text
+    before the first heading is a block with heading ''. Headings inside code fences are text."""
+    blocks = [{"heading": "", "level": 0, "path": [], "lines": []}]
+    stack: list[tuple[int, str]] = []
+    fence = False
+    for line in body.splitlines():
+        if line.lstrip().startswith(("```", "~~~")):
+            fence = not fence
+        m = None if fence else MD_HEADING.match(line)
+        if m:
+            lvl, name = len(m.group(1)), m.group(2)
+            stack = [x for x in stack if x[0] < lvl] + [(lvl, name)]
+            blocks.append({"heading": line, "level": lvl, "path": [n for _, n in stack],
+                           "lines": []})
+        else:
+            blocks[-1]["lines"].append(line)
+    for b in blocks:
+        b["body"] = "\n".join(b.pop("lines")).strip("\n")
+    return [b for b in blocks if b["heading"] or b["body"].strip()]
+
+
+def _priority(b: dict) -> bool:
+    return any(MD_PRIORITY.search(n) for n in b["path"])
+
+
+def design_md_cut(text: str, limit: int) -> str:
+    """text within `limit` chars: front matter and every heading stay; the bodies of the
+    Colors / Typography / Layout / Components / Do's and Don'ts sections come first, the
+    others fill what is left in document order; a note names what was cut."""
+    if len(text) <= limit:
+        return text
+    fm, rest = _front_matter(text)
+    fm = fm[: max(0, limit // 3)]
+    blocks = _md_blocks(rest)
+    budget = limit - len(fm) - sum(len(b["heading"]) + 2 for b in blocks) - 200
+    keep: dict[int, str] = {}
+    for want in (True, False):
+        for i, b in enumerate(blocks):
+            if _priority(b) != want or not b["body"]:
+                continue
+            if len(b["body"]) + 1 <= budget:
+                keep[i] = b["body"]
+            elif want and budget > 300:   # a long priority section: keep its start
+                keep[i] = b["body"][: budget - 10].rstrip() + "\n..."
+            else:
+                continue
+            budget -= len(keep[i]) + 1
+    cut = [b["heading"].lstrip("# ") or "(intro)" for i, b in enumerate(blocks)
+           if b["body"] and keep.get(i) != b["body"]]
+    out = [fm.rstrip()] if fm else []
+    for i, b in enumerate(blocks):
+        out.append("\n".join(x for x in (b["heading"], keep.get(i, "")) if x))
+    note = (f"[DESIGN.md cut from {len(text)} to about {limit} characters; sections cut or "
+            "left out: " + ", ".join(cut[:12]) + (" ..." if len(cut) > 12 else "") + "]")
+    return ("\n\n".join(x for x in out if x))[: limit - len(note) - 2] + "\n\n" + note
+
+
+def design_md_text(text: str, meta: dict | None, limit: int = 12000) -> str:
+    """The DESIGN.md prompt section (§2.3): heading, precedence, font rule, no brand copy,
+    then the (cut) text."""
+    meta = meta or {}
+    title = str(meta.get("title") or meta.get("ref") or "DESIGN.md")
+    src = "/".join(x for x in (str(meta.get("source") or ""), str(meta.get("ref") or "")) if x)
+    head = (f"## DESIGN.md ({title}, {src or 'paste'})\n"
+            "Precedence: HUMAN NOTES > this DESIGN.md for everything on the page (palette, "
+            "typography, spacing, cards, buttons, labels, do's and don'ts) > the style preset, "
+            "which only supplies the 3D scene (moods, light, post, layout, hotspot style). "
+            "Take theme.palette, theme.font, theme.type and the text styling from it.\n"
+            + FONT_RULE + "\n"
+            "Borrow the design system only: never copy the brand's logo, name, slogans or "
+            "wording; all copy comes from the plan.\n\n")
+    return head + design_md_cut(str(text or "").strip(), limit)
+
+
+def design_rules(text: str | None, limit: int = RULES_LIMIT) -> str:
+    """Short rules for each section writer: the Do's and Don'ts plus the typography
+    hierarchy lines (bullets / table rows), at most `limit` chars; '' when none."""
+    if not text:
+        return ""
+    fm, rest = _front_matter(text)
+    blocks = _md_blocks(rest)
+    dos = [b["body"].strip() for b in blocks if b["body"].strip()
+           and any(MD_DOS.search(n) for n in b["path"])]
+    typ = [ln.strip() for b in blocks if any(MD_TYPE.search(n) for n in b["path"])
+           for ln in b["body"].splitlines()
+           if re.match(r"\s*([-*+]|\d+\.|\|)", ln) and not re.match(r"\s*\|[\s:|-]+\|?\s*$", ln)]
+    if not typ and fm:   # front matter: the lines under 'typography:'
+        grab = False
+        for ln in fm.splitlines():
+            if re.match(r"^\S", ln):
+                grab = ln.lower().startswith("typography")
+            elif grab and ln.strip():
+                typ.append(ln.rstrip())
+    parts = []
+    if dos:
+        parts.append("Do's and Don'ts:\n" + "\n".join(dos))
+    if typ:
+        parts.append("Typography hierarchy (map web fonts to local stacks):\n" + "\n".join(typ))
+    out = "\n\n".join(parts)
+    return out if len(out) <= limit else out[: limit - 4].rstrip() + "\n..."
+
+
 def design_user(sd: "SiteContext", sid: str, *, notes: list[str] | None = None,
                 preset: dict | None = None, previous: dict | None = None,
                 issues: list[dict] | None = None) -> str:
@@ -529,6 +674,9 @@ def design_user(sd: "SiteContext", sid: str, *, notes: list[str] | None = None,
     parts.append("## Kit API (ctx.kit.<name>)\n" + W.kit_api_text(sd.kit_api))
     parts.append(f"## The sample section: {sid}\n"
                  + json.dumps(W.section_brief(sd, sid), ensure_ascii=False, indent=1))
+    md_text, md_meta = load_design_md(sd.d)
+    if md_text:
+        parts.append(design_md_text(md_text, md_meta))
     if preset:
         parts.append(preset_text(preset))
     if previous:
