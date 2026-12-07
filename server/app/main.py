@@ -28,13 +28,6 @@ for _part in ("settings", "site"):
         if _e.name not in (f"app.{_part}", f"app.{_part}.api"):
             raise
         _log.warning("part %s not present", _part)
-    except ImportError:
-        # shortcut: app.site still imports platform-only modules (app.pipeline, app.canvas)
-        # until split task A lands; skip it loudly instead of refusing to start. Remove this
-        # branch once task A is merged so a broken site import fails startup again.
-        if _part != "site":
-            raise
-        _log.exception("app.site.api failed to import; /api/sites/* not mounted")
 
 
 if WEB.exists():

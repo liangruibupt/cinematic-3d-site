@@ -451,8 +451,8 @@ def test_render_exception_is_recorded(tmp_path):
 
 
 def test_assets_loaded_from_asset_records(tmp_path, monkeypatch):
-    from app import pipeline
-    monkeypatch.setattr(pipeline, "DATA", tmp_path / "data")
+    from app import paths
+    monkeypatch.setattr(paths, "DATA", tmp_path / "data")
     rec = tmp_path / "data" / "sites" / "_assets" / ASSET["id"]
     rec.mkdir(parents=True)
     (rec / "asset.json").write_text(json.dumps(ASSET))

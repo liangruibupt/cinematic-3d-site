@@ -39,6 +39,9 @@ def test_sketchfab_token_masked():
     assert tok not in client.get("/api/settings/sketchfab").text
     assert client.put("/api/settings/sketchfab", json={"token": "short"}).status_code == 422
     assert client.put("/api/settings/sketchfab", json={"token": "has space 0123456789"}).status_code == 422
+    # clear it again: the settings file is shared by the whole test session (test_site_api
+    # expects no saved token)
+    assert client.put("/api/settings/sketchfab", json={"token": ""}).status_code == 200
 
 
 def test_websearch_validation():
