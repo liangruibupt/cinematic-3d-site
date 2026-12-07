@@ -106,10 +106,11 @@ def create_job(site_id: str, topic: str, brief: str = "", *, language: str = "ä¸
                site_type: str = "auto", style_preset: str = "auto", assets: list | None = None,
                sections: int = 6, sample_review: bool = False, record: bool = False,
                record_seconds: int = RECORD_SECONDS, local_only: bool = False,
-               start: bool = True) -> dict:
+               design_md: tuple[str, dict] | None = None, start: bool = True) -> dict:
     """assets: [{"id": <site asset id>, "role": "hero"|"support"}] (role defaults: the first
     asset is the hero). Unknown site types / presets raise ValueError; asset ids are checked by
-    the assets step (part A's load_asset)."""
+    the assets step (part A's load_asset). design_md: (text, meta) from design_md.fetch, saved
+    as design_md.md/.json; job["design_md"] holds the meta only."""
     if site_type not in SITE_TYPES:
         raise ValueError(f"unknown site type: {site_type}")
     style_preset = style_preset or "auto"
@@ -135,7 +136,12 @@ def create_job(site_id: str, topic: str, brief: str = "", *, language: str = "ä¸
            "status": "queued", "created": time.time(), "updated": time.time(),
            "steps": [{"key": k, "label": l, "status": "pending"} for k, l in STEPS
                      if k != "sample_review" or sample_review],
-           "error": None, "title": None, "eval": None, "deploy": None, "recorded": None}
+           "error": None, "title": None, "eval": None, "deploy": None, "recorded": None,
+           "design_md": None}
+    if design_md:
+        from . import design_md as DMD
+        DMD.save(d, design_md[0], design_md[1])
+        job["design_md"] = design_md[1]
     save(job)
     if start:
         threading.Thread(target=run, args=(site_id,), daemon=True).start()
