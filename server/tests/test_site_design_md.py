@@ -28,7 +28,12 @@ class FakeNet:
                                                        "title": "3D Flower Garden Toy", "model": "kimi-k3-1-pro"}),
             f"{VF}/3d-flower-garden-toy/design": "# Garden\n## Typography\n",
             f"{VF}/no-model": json.dumps({"template": {"slug": "no-model", "title": "No Model"}}),
-            f"{VF}/no-model/design": json.dumps({"content": "# wrapped"}),
+            f"{VF}/no-model/design": "# plain\n",
+            # the real single-template shape (2026-12-07): model only inside examples[]
+            f"{VF}/real-shape": json.dumps({"slug": "real-shape", "title": "Real Shape",
+                                            "examples": [{"model": "kimi-k3-1-pro", "tool": "Kimi Code"},
+                                                         {"model": "deepseek-v4-1-flash"}]}),
+            f"{VF}/real-shape/design": "---\nname: \"Real Shape\"\n---\n# Real\n",
             D.AWESOME_RAW + "huge/DESIGN.md": "x" * (D.MAX_CHARS + 1),
         }
         self.calls = []
@@ -113,7 +118,9 @@ def test_fetch_save_load(net, tmp_path):
     assert meta["license"].startswith("CC BY-NC 4.0") and meta["source"] == "vibefather"
     assert set(meta) == {"source", "ref", "title", "url", "license", "note", "model", "chars", "fetched"}
     t2, m2 = D.fetch("vibefather", "no-model")
-    assert t2 == "# wrapped" and m2["model"] is None and m2["title"] == "No Model"
+    assert t2 == "# plain\n" and m2["model"] is None and m2["title"] == "No Model"
+    t4, m4 = D.fetch("vibefather", "real-shape")
+    assert t4.startswith("---") and m4["model"] == "kimi-k3-1-pro"   # from examples[0]
     t3, m3 = D.fetch("awesome", "claude")
     assert m3["license"].startswith("MIT") and "Claude" in m3["note"] and m3["model"] is None
     D.save(tmp_path, text, meta)

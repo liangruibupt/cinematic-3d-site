@@ -48,7 +48,7 @@ MAX_UPLOAD = 200 * 1024 * 1024
 # job files readable through /files/{path}: top-level names and the extensions served
 FILE_TOPS = {"research", "design", "sections", "review", "eval", "stills", "plan.json",
              "plan_problems.json", "theme.json", "pipeline.log", "record.mp4", "deploy.json",
-             "record_errors.json"}
+             "record_errors.json", "design_md.md", "design_md.json"}
 FILE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
               ".json": "application/json", ".js": "text/plain", ".md": "text/markdown",
               ".log": "text/plain", ".txt": "text/plain", ".mp4": "video/mp4", ".html": "text/plain"}

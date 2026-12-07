@@ -473,7 +473,6 @@ export default function SitesPage() {
       </div>
 
       <DesignMdPicker design={design} setDesign={setDesign} />
-      {err && design.source !== 'none' && <div className="error">{err}</div>}
 
       <ModelPicker picked={picked} setPicked={setPicked} />
 

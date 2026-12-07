@@ -533,16 +533,10 @@ FONT_RULE = (
 
 
 def load_design_md(d: Path) -> tuple[str | None, dict | None]:
-    """design_md.load(d) (task 1's module, imported lazily); (None, None) when none."""
+    """design_md.load(d) (imported lazily); (None, None) when the job has no DESIGN.md."""
     if not d:
         return None, None
-    try:
-        from . import design_md
-    except ImportError:
-        # shortcut: tolerate design_md.py not being merged yet; drop once it is on master
-        if not (Path(__file__).parent / "design_md.py").exists():
-            return None, None
-        raise
+    from . import design_md
     text, meta = design_md.load(Path(d))
     return (text or None), (meta if text else None)
 

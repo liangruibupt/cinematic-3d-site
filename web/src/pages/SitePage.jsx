@@ -217,11 +217,18 @@ export default function SitePage() {
     nav('/site')
   }
   const remake = async () => {
+    let design_md
+    if (job.design_md?.source === 'paste') {
+      // a pasted DESIGN.md is not in job.json; the server keeps it as design_md.md
+      const r = await fetch(`/api/sites/${id}/files/design_md.md`)
+      if (r.ok) design_md = { source: 'paste', text: await r.text() }
+    } else if (job.design_md?.ref) {
+      design_md = { source: job.design_md.source, ref: job.design_md.ref }
+    }
     const j = await api('/sites', { method: 'POST', body: JSON.stringify({
       topic: job.topic, brief: job.brief, site_type: job.site_type, style_preset: job.style_preset,
       sections: job.sections, assets: job.assets, sample_review: job.sample_review, record: job.record,
-      // shortcut: pasted text is not stored in job.json, so a remake drops a pasted DESIGN.md
-      ...(job.design_md?.ref && job.design_md.source !== 'paste' ? { design_md: { source: job.design_md.source, ref: job.design_md.ref } } : {}) }) })
+      ...(design_md ? { design_md } : {}) }) })
     nav(`/site/${j.id}`)
   }
   const type = job.site_type === 'auto'
