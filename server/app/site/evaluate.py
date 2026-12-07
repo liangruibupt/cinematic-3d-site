@@ -864,7 +864,26 @@ def _asset_url(a: dict) -> str:
     return ""
 
 
-def credits_html(plan: dict, assets: list[dict], theme: dict | None = None) -> str:
+def _design_md_html(meta: dict | None) -> str:
+    """The 「设计规范」 block (DESIGN_MD_CONTRACT §2.3) for a DESIGN.md meta; '' without one."""
+    if not meta:
+        return ""
+    e = html.escape
+    url = str(meta.get("url") or "")
+    title = e(str(meta.get("title") or meta.get("ref") or "DESIGN.md"))
+    name = f'<a href="{e(url)}" rel="noopener">{title}</a>' if url.startswith(("https://", "http://")) else title
+    lines = [f"{name}（DESIGN.md）"]
+    if meta.get("license"):
+        lines.append("许可证：" + e(str(meta["license"])))
+    if meta.get("note"):
+        lines.append(e(str(meta["note"])))
+    if meta.get("source") == "vibefather" and meta.get("model"):
+        lines.append(f"模板由 {e(str(meta['model']))} 生成")
+    return "<h2>设计规范</h2>\n<p>" + "<br>".join(lines) + "</p>\n"
+
+
+def credits_html(plan: dict, assets: list[dict], theme: dict | None = None,
+                 design_md: dict | None = None) -> str:
     pal = (theme or {}).get("palette") or {}
     bg, ink, dim, acc = (pal.get("bg", "#0b0d10"), pal.get("ink", "#e8e8e8"),
                          pal.get("dim", "#9aa0a6"), pal.get("accent", "#6cb4ff"))
@@ -899,7 +918,7 @@ table{{border-collapse:collapse;width:100%;margin-top:1.2em}} th,td{{text-align:
 <h1>许可证与署名</h1>
 <p class=dim>{title}　·　<a href="index.html">返回网站</a></p>
 {table}
-<p class=dim>为了在网页上流畅显示，模型经过减面、压缩和尺寸调整，这些都属于对原作品的修改；原作品及其许可证见上表链接。
+{_design_md_html(design_md)}<p class=dim>为了在网页上流畅显示，模型经过减面、压缩和尺寸调整，这些都属于对原作品的修改；原作品及其许可证见上表链接。
 网页运行时使用 three.js 0.178.0（MIT 许可证）。</p>
 </body></html>
 """
@@ -909,7 +928,8 @@ def write_credits(site_dir: Path, plan: dict, assets: list[dict], theme: dict | 
     """dist/credits.html listing every used asset (author, link, license, 'modified' note)."""
     out = Path(site_dir) / "dist" / "credits.html"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(credits_html(plan, assets, theme))
+    from .design import load_design_md   # lazy, like the other site modules
+    out.write_text(credits_html(plan, assets, theme, load_design_md(site_dir)[1]))
     return out
 
 
