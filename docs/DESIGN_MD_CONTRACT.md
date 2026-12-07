@@ -6,7 +6,7 @@ It comes from one of three sources:
 
 | source | ref | fetched from (only these URLs) | license recorded |
 |---|---|---|---|
-| `awesome` | brand folder name, e.g. `claude` | list: `https://api.github.com/repos/VoltAgent/awesome-design-md/contents/design-md`; file: `https://raw.githubusercontent.com/VoltAgent/awesome-design-md/main/design-md/<ref>/DESIGN.md` | `MIT（awesome-design-md 仓库）`; note: describes <brand>'s visual style; borrow the rules, never copy the brand's logo, name or wording |
+| `awesome` | brand folder name, e.g. `claude` | list: `https://api.github.com/repos/VoltAgent/awesome-design-md/contents/design-md`; categories + one-line descriptions: `https://raw.githubusercontent.com/VoltAgent/awesome-design-md/main/README.md`; file: `https://raw.githubusercontent.com/VoltAgent/awesome-design-md/main/design-md/<ref>/DESIGN.md` | `MIT（awesome-design-md 仓库）`; note: describes <brand>'s visual style; borrow the rules, never copy the brand's logo, name or wording |
 | `vibefather` | template slug, e.g. `3d-flower-garden-toy` | list/search: `https://vibefather.ai/api/v1/templates?limit=N&q=`; meta: `https://vibefather.ai/api/v1/templates/<ref>`; file: `https://vibefather.ai/api/v1/templates/<ref>/design` | `CC BY-NC 4.0（VibeFather，个人非商用免费）`; record the template's `model` (which AI model built it) |
 | `paste` | empty | the text the user pasted | `用户提供` |
 
@@ -38,8 +38,13 @@ def load(job_dir: Path) -> tuple[str | None, dict | None]
 
 ### 2.2 HTTP (task 1, in `server/app/site/api.py`; register these routes BEFORE the `/{site_id}/...` routes)
 
-- `GET /api/sites/design-md/awesome?q=` → `[{ref, title, url}]`
-- `GET /api/sites/design-md/vibefather?q=&limit=` → `[{ref, title, tagline, model, preview, url}]`
+- `GET /api/sites/design-md/awesome?q=&category=` → `[{ref, title, url, category, desc}]`
+  (category and desc come from the repo README; q matches name or description)
+- `GET /api/sites/design-md/awesome/categories` → `[{name, count}]` in README order
+- `GET /api/sites/design-md/vibefather?q=&limit=&type=&style=` → `[{ref, title, tagline, model, preview, url}]`
+- `GET /api/sites/design-md/vibefather/facets` → `{types: [{slug, label}], styles: [{slug, label}]}`
+
+Added 2026-12-07: both pickers browse first (dropdowns + lists), search is optional.
 - `GET /api/sites/design-md/preview?source=&ref=` → `{meta, text}` (paste is not previewed)
 - `POST /api/sites` body gains optional `design_md: {source, ref?, text?}`; the server fetches
   it before creating the job (errors → the DesignMdError status), `create_job(..., design_md=(text, meta))`

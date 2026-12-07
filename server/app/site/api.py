@@ -180,13 +180,24 @@ def _dmd(fn, *a):
 
 
 @router.get("/design-md/awesome")
-def design_md_awesome(q: str = Query("", max_length=100)):
-    return _dmd(DMD.list_awesome, q)
+def design_md_awesome(q: str = Query("", max_length=100), category: str = Query("", max_length=80)):
+    return _dmd(DMD.list_awesome, q, category)
+
+
+@router.get("/design-md/awesome/categories")
+def design_md_awesome_categories():
+    return _dmd(DMD.awesome_categories)
 
 
 @router.get("/design-md/vibefather")
-def design_md_vibefather(q: str = Query("", max_length=100), limit: int = Query(20, ge=1, le=50)):
-    return _dmd(DMD.search_vibefather, q, limit)
+def design_md_vibefather(q: str = Query("", max_length=100), limit: int = Query(20, ge=1, le=50),
+                         type: str = Query("", max_length=41), style: str = Query("", max_length=41)):
+    return _dmd(DMD.search_vibefather, q, limit, type, style)
+
+
+@router.get("/design-md/vibefather/facets")
+def design_md_vibefather_facets():
+    return DMD.vibefather_facets()
 
 
 @router.get("/design-md/preview")

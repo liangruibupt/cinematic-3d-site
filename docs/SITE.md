@@ -297,13 +297,14 @@ T1 带运动重新生成一次：683 秒、$3.49。之后的修复轮修掉暗�
 
 | source | ref | 地址 | 许可证记录 |
 |---|---|---|---|
-| `awesome` | 品牌目录名，如 `claude` | 列表 `https://api.github.com/repos/VoltAgent/awesome-design-md/contents/design-md`；文件 `https://raw.githubusercontent.com/VoltAgent/awesome-design-md/main/design-md/<ref>/DESIGN.md` | `MIT（awesome-design-md 仓库）`，附说明：描述的是该品牌的视觉风格，借鉴规则，不照搬标志、名称和文案 |
-| `vibefather` | 模板 slug，如 `3d-flower-garden-toy` | 列表和搜索 `https://vibefather.ai/api/v1/templates?limit=N&q=`；模板信息 `https://vibefather.ai/api/v1/templates/<ref>`；文件 `https://vibefather.ai/api/v1/templates/<ref>/design` | `CC BY-NC 4.0（VibeFather，个人非商用免费）`，并记下生成该模板的模型（`model`） |
+| `awesome` | 品牌目录名，如 `claude` | 列表 `https://api.github.com/repos/VoltAgent/awesome-design-md/contents/design-md`；分类和描述 `https://raw.githubusercontent.com/VoltAgent/awesome-design-md/main/README.md`（README 里每个品牌在一个分类标题下，带一句描述；读不到时列表照常，分类都归「其他」）；文件 `https://raw.githubusercontent.com/VoltAgent/awesome-design-md/main/design-md/<ref>/DESIGN.md` | `MIT（awesome-design-md 仓库）`，附说明：描述的是该品牌的视觉风格，借鉴规则，不照搬标志、名称和文案 |
+| `vibefather` | 模板 slug，如 `3d-flower-garden-toy` | 列表和搜索 `https://vibefather.ai/api/v1/templates?limit=N&q=&type=&style=`（`type`、`style` 是它的标签 slug，2026-12-07 实测能筛选；没有分页和分面接口，所以下拉里的类型和风格是当时最常见的标签，写在 `design_md.py` 的 `VF_TYPES` / `VF_STYLES`）；模板信息 `https://vibefather.ai/api/v1/templates/<ref>`；文件 `https://vibefather.ai/api/v1/templates/<ref>/design` | `CC BY-NC 4.0（VibeFather，个人非商用免费）`，并记下生成该模板的模型（`model`） |
 | `paste` | 空 | 用户粘贴的文本 | `用户提供` |
 
 - `ref` 必须匹配 `^[a-z0-9][a-z0-9._-]{0,63}$`。
 - 全文最多 80,000 字符，超过直接报错，不悄悄截断。HTTP 超时 20 秒。
-- 缓存：awesome-design-md 的品牌列表缓存 24 小时；VibeFather 搜索结果按（关键词、条数）缓存 1 小时。
+- 缓存：awesome-design-md 的品牌列表（含分类和描述）缓存 24 小时；VibeFather 结果按（关键词、条数、类型、风格）缓存 1 小时。
+- 选择方式：两种来源都是先浏览再选，不需要记名字。awesome-design-md 有「分类」「品牌」两个下拉和按分类列出的品牌列表（带描述）；VibeFather 有「类型」「风格」「生成模型」三个下拉，打开就显示模板卡片。搜索框只用来筛选，可以不填。
 - 错误码：未知的 ref 是 404，输入不合法是 422，上游出错是 502。`POST /api/sites` 在建任务之前就取文件，取不到时直接返回这些状态码，不建任务。
 
 保存在任务目录：`design_md.md`（全文）和 `design_md.json`（`source`、`ref`、`title`、`url`、`license`、`note`、`model`、`chars`、`fetched`）。`job.json` 的 `design_md` 只存这份来源信息，`summary()` 和 `GET /api/sites/{id}` 也返回它（没有时为 null）。
