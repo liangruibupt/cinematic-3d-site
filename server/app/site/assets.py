@@ -31,7 +31,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from .. import pipeline
+from .. import paths
 
 REPO = Path(__file__).resolve().parents[3]
 GLB_TOOL = REPO / "infra" / "site" / "glb_tool.mjs"
@@ -67,7 +67,7 @@ def _say(log, msg: str) -> None:
 
 
 def root() -> Path:
-    return pipeline.DATA / "sites" / "_assets"
+    return paths.DATA / "sites" / "_assets"
 
 
 def _dir(asset_id: str) -> Path:

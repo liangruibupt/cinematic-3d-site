@@ -109,8 +109,8 @@ def _link_or_copy(src: Path, dst: Path) -> None:
 
 
 def _assets_root() -> Path:
-    from app import pipeline
-    return pipeline.DATA / "sites" / "_assets"
+    from app import paths
+    return paths.DATA / "sites" / "_assets"
 
 
 def asset_file(meta: dict) -> Path | None:

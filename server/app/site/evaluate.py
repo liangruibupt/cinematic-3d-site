@@ -117,8 +117,8 @@ def _load_asset(asset_id: str) -> dict | None:
         from .assets import load_asset  # part A
         return load_asset(asset_id)
     except Exception:  # noqa: BLE001 - part A missing or asset unknown: read the record directly
-        from .. import pipeline
-        return _json(pipeline.DATA / "sites" / "_assets" / asset_id / "asset.json")
+        from .. import paths
+        return _json(paths.DATA / "sites" / "_assets" / asset_id / "asset.json")
 
 
 def _assets_by_id(plan: dict, assets: list[dict] | None) -> dict[str, dict]:
