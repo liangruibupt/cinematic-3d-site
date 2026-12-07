@@ -1,0 +1,106 @@
+<!doctype html>
+<!-- Clay turntable page for app.previs.assets_build.turntable (same look as the platform's
+     Remotion Turntable.tsx): window.__setup(props) loads /model.glb, window.__frame(i) renders
+     frame i of FRAMES (one full turn). Served by Playwright request routing, never from a socket. -->
+<html>
+<head>
+<meta charset="utf-8">
+<style>html,body{margin:0;background:#e9e6e1;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">
+{"imports": {"three": "/vendor/three/build/three.module.js",
+             "three/addons/": "/vendor/three/examples/jsm/"}}
+</script>
+</head>
+<body>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+
+const PALETTE = { clay: "#c9c4bb", accent1: "#d98c5f", accent2: "#6f9fd8", accent3: "#8cc084",
+                  accent4: "#d8c46f", glass: "#a9b8c6" };
+const BG = "#e9e6e1", VFOV = 30, EL = 20, AZ0 = 35;
+
+function clay(root, rig) {
+  // shortcut: rig parts get their rest pose only (no joint DOFs / drivers); the site passes rig null
+  for (const [id, t] of Object.entries((rig && rig.rest) || {})) {
+    const o = root.getObjectByName(id);
+    if (!o) continue;
+    if (t.at) o.position.set(t.at[0], t.at[1], t.at[2]);
+    if (t.rot) o.rotation.set(t.rot[0], t.rot[1], t.rot[2], "XYZ");
+  }
+  root.traverse((m) => {
+    if (!m.isMesh) return;
+    const src = Array.isArray(m.material) ? m.material[0] : m.material;
+    const slot = (src && src.userData && src.userData.evp_slot) || "clay";
+    const opacity = src && src.opacity != null ? src.opacity : 1;
+    const glass = slot === "glass" || opacity < 1;
+    m.material = new THREE.MeshStandardMaterial({
+      color: PALETTE[slot] || (/^#[0-9a-f]{6}$/i.test(slot) ? slot : PALETTE.clay),
+      roughness: glass ? 0.35 : 0.85, metalness: 0, transparent: glass,
+      opacity: glass ? Math.min(opacity, 0.45) : 1, depthWrite: !glass,
+      side: glass ? THREE.DoubleSide : THREE.FrontSide,
+    });
+    m.castShadow = !glass;
+    m.receiveShadow = true;
+    if (glass) m.renderOrder = 1;
+  });
+}
+
+let S = null;
+window.__setup = async ({ bbox, rig, width, height, frames }) => {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(1);
+  renderer.setSize(width, height);
+  renderer.shadowMap.enabled = true;
+  document.body.appendChild(renderer.domElement);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(BG);
+  const min = new THREE.Vector3(...bbox.min), max = new THREE.Vector3(...bbox.max);
+  const c = min.clone().add(max).multiplyScalar(0.5);
+  const r = Math.max(max.clone().sub(min).length() / 2, 1e-3);
+  scene.add(new THREE.HemisphereLight("#ffffff", "#b9b3a8", 1.1));
+  scene.add(new THREE.AmbientLight("#ffffff", 0.25));
+  const key = new THREE.DirectionalLight("#ffffff", 2.2);
+  key.position.copy(c.clone().add(new THREE.Vector3(-2.2, 4, 3).multiplyScalar(r)));
+  key.target.position.copy(c);
+  key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.bias = -0.0004;
+  key.shadow.normalBias = r * 0.01;
+  Object.assign(key.shadow.camera, { left: -2 * r, right: 2 * r, top: 2 * r, bottom: -2 * r,
+                                     near: r * 0.5, far: r * 12 });
+  scene.add(key, key.target);
+  const fill = new THREE.DirectionalLight("#ffffff", 0.6);
+  fill.position.set(c.x + 3 * r, c.y + r, c.z - 3 * r);
+  scene.add(fill);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(r * 30, r * 30),
+                                new THREE.MeshStandardMaterial({ color: "#dcd8d0", roughness: 1 }));
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.set(c.x, 0, c.z);
+  ground.receiveShadow = true;
+  scene.add(ground);
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const gltf = await loader.loadAsync("/model.glb");
+  clay(gltf.scene, rig);
+  scene.add(gltf.scene);
+  // the bounding sphere just fits the frame height (as in the platform turntable)
+  const dist = (r / Math.sin((VFOV / 2) * Math.PI / 180)) * 0.98;
+  const camera = new THREE.PerspectiveCamera(VFOV, width / height, dist / 100, dist * 20);
+  S = { renderer, scene, camera, c, dist, frames };
+  return true;
+};
+
+window.__frame = (i) => {
+  const { renderer, scene, camera, c, dist, frames } = S;
+  const az = (AZ0 + 360 * i / frames) * Math.PI / 180, el = EL * Math.PI / 180;
+  camera.position.set(c.x + dist * Math.cos(el) * Math.sin(az), c.y + dist * Math.sin(el),
+                      c.z + dist * Math.cos(el) * Math.cos(az));
+  camera.lookAt(c);
+  renderer.render(scene, camera);
+  return true;
+};
+window.__ready = true;
+</script>
+</body>
+</html>
