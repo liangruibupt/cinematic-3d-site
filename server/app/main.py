@@ -4,7 +4,7 @@ import importlib
 import logging
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -35,4 +35,7 @@ if WEB.exists():
 
     @app.get("/{path:path}")
     def spa(path: str):
+        # unknown /api/* paths stay 404 instead of returning the web UI
+        if path == "api" or path.startswith("api/"):
+            raise HTTPException(404, "not found")
         return FileResponse(WEB / "index.html")

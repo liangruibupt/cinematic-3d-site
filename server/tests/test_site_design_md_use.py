@@ -118,11 +118,13 @@ def test_design_user_with_design_md_before_preset(tmp_path, fake_md):
     assert "## DESIGN.md (" in u2
 
 
-def test_load_design_md_tolerates_missing_module(tmp_path, monkeypatch):
-    if (Path(D.__file__).parent / "design_md.py").exists():
-        pytest.skip("design_md.py is merged: the fallback no longer applies")
-    monkeypatch.setitem(sys.modules, "app.site.design_md", None)   # import -> ModuleNotFoundError
-    assert D.load_design_md(tmp_path) == (None, None)
+def test_load_design_md_reads_the_real_module(tmp_path, monkeypatch):
+    monkeypatch.delitem(sys.modules, "app.site.design_md", raising=False)
+    from app.site import design_md as M
+    assert D.load_design_md(tmp_path) == (None, None)               # no DESIGN.md saved
+    M.save(tmp_path, "# Doc\n## Colors\n- ink #111\n", {"source": "paste", "ref": "", "title": "t"})
+    text, meta = D.load_design_md(tmp_path)
+    assert text.startswith("# Doc") and meta["source"] == "paste"
 
 
 def test_theme_font_cannot_load_a_resource():

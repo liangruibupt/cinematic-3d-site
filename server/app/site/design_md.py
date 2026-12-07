@@ -166,18 +166,14 @@ def fetch(source: str, ref: str = "", text: str = "") -> tuple[str, dict]:
         m = _json(f"{VF_API}/{ref}")
         m = m.get("template", m) if isinstance(m, dict) else {}
         row = _vf_row({"slug": ref, **m}) or {}
-        title, url, model = row.get("title") or _title(ref), row.get("url") or VF_SITE + ref, row.get("model")
+        title, url = row.get("title") or _title(ref), row.get("url") or VF_SITE + ref
+        # the single-template JSON has no top-level model; the demo build is examples[0]
+        # ({model, tool}), checked live 2026-12-07 (search rows do carry "model")
+        ex = [e for e in (m.get("examples") or []) if isinstance(e, dict) and e.get("model")]
+        model = row.get("model") or (str(ex[0]["model"]) if ex else None)
         note = f"VibeFather 模板「{title}」的设计规范；个人非商用免费"
-        body = _get(f"{VF_API}/{ref}/design", "text/markdown, text/plain")
-        # shortcut: the /design endpoint may wrap the text in JSON; unwrap the common keys
-        if body.lstrip().startswith("{"):
-            try:
-                j = json.loads(body)
-                body = next((j[k] for k in ("design", "content", "markdown", "text")
-                             if isinstance(j.get(k), str)), body)
-            except ValueError:
-                pass
-        body = _cap(body)
+        # /design returns the DESIGN.md as plain text (checked live 2026-12-07)
+        body = _cap(_get(f"{VF_API}/{ref}/design", "text/markdown, text/plain"))
     meta = {"source": source, "ref": ref, "title": title, "url": url, "license": LICENSES[source],
             "note": note, "model": model, "chars": len(body), "fetched": time.time()}
     return body, meta
