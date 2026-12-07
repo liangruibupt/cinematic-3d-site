@@ -22,13 +22,31 @@ TIMEOUT = 20
 
 AWESOME_LIST = "https://api.github.com/repos/VoltAgent/awesome-design-md/contents/design-md"
 AWESOME_RAW = "https://raw.githubusercontent.com/VoltAgent/awesome-design-md/main/design-md/"
+# the repo README lists every brand under a category heading with a one-line description
+AWESOME_README = "https://raw.githubusercontent.com/VoltAgent/awesome-design-md/main/README.md"
+AWESOME_OTHER = "其他"
 AWESOME_TREE = "https://github.com/VoltAgent/awesome-design-md/tree/main/design-md/"
 VF_API = "https://vibefather.ai/api/v1/templates"
 VF_SITE = "https://vibefather.ai/templates/"
 # (host, path prefix) pairs _get may fetch; nothing else is contacted
 ALLOWED = (("api.github.com", "/repos/VoltAgent/awesome-design-md/contents/design-md"),
            ("raw.githubusercontent.com", "/VoltAgent/awesome-design-md/main/design-md/"),
+           ("raw.githubusercontent.com", "/VoltAgent/awesome-design-md/main/README.md"),
            ("vibefather.ai", "/api/v1/templates"))
+
+# VibeFather has no facet endpoint; its list API filters by ?type= and ?style= (checked
+# 2026-12-07). These are the tag slugs seen most often then, with a Chinese label.
+VF_TYPES = (("landing-page", "落地页"), ("portfolio", "作品集"), ("saas", "SaaS"),
+            ("dashboard", "仪表盘"), ("ecommerce", "电商"), ("game", "游戏"), ("toy", "互动玩具"),
+            ("explainer", "讲解"), ("resume", "简历"), ("personal", "个人站"),
+            ("agency", "公司 / 工作室"), ("mobile-app", "移动应用"), ("slides", "幻灯片"),
+            ("blog", "博客"), ("docs", "文档"), ("restaurant", "餐厅"), ("event", "活动"),
+            ("3d-experience", "3D 体验"))
+VF_STYLES = (("minimal", "极简"), ("editorial", "杂志"), ("dark", "暗色"), ("playful", "活泼"),
+             ("swiss", "瑞士"), ("luxury", "奢华"), ("glass", "玻璃"), ("bento", "便当格"),
+             ("clean", "干净"), ("retro", "复古"), ("technical", "技术感"), ("light", "浅色"),
+             ("hand-drawn", "手绘"), ("aurora", "极光"), ("brutalist", "粗野"), ("terminal", "终端"))
+FACET = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
 
 LICENSES = {"awesome": "MIT（awesome-design-md 仓库）",
             "vibefather": "CC BY-NC 4.0（VibeFather，个人非商用免费）",
@@ -103,23 +121,68 @@ def _title(ref: str) -> str:
 
 # ---------------------------------------------------------------- lists
 
+_README_CAT = re.compile(r"^#{2,3}\s+(.+?)\s*$")
+_README_ITEM = re.compile(r"^\s*[-*]\s+\[\*{0,2}(.+?)\*{0,2}\]\(https://getdesign\.md/([^/)]+)/design-md\)"
+                          r"\s*[-–—:]?\s*(.*)$")
+
+
+def parse_readme(md: str) -> dict:
+    """{ref: {title, category, desc}} from the awesome-design-md README (brand items under
+    category headings; headings with no brand items are ignored)."""
+    out, cat = {}, None
+    for line in (md or "").splitlines():
+        m = _README_CAT.match(line)
+        if m:
+            cat = m.group(1).strip()
+            continue
+        m = _README_ITEM.match(line)
+        if m and cat and REF.fullmatch(m.group(2)):
+            out.setdefault(m.group(2), {"title": m.group(1).strip(), "category": cat,
+                                        "desc": m.group(3).strip()[:200]})
+    return out
+
+
 def _awesome_all() -> list[dict]:
     rows = _json(AWESOME_LIST)
     if not isinstance(rows, list):
         raise DesignMdError("awesome-design-md 列表格式不对", 502)
+    try:  # categories and descriptions are a nicety: the folder list alone still works
+        info = parse_readme(_get(AWESOME_README, "text/markdown, text/plain"))
+    except DesignMdError:
+        info = {}
     out = []
     for r in rows:
         name = r.get("name") if isinstance(r, dict) else None
         if r.get("type") == "dir" and isinstance(name, str) and REF.fullmatch(name):
-            out.append({"ref": name, "title": _title(name), "url": AWESOME_TREE + name})
-    return sorted(out, key=lambda x: x["ref"])
+            i = info.get(name) or {}
+            out.append({"ref": name, "title": i.get("title") or _title(name), "url": AWESOME_TREE + name,
+                        "category": i.get("category") or AWESOME_OTHER, "desc": i.get("desc") or ""})
+    order = list(dict.fromkeys(v["category"] for v in info.values())) + [AWESOME_OTHER]
+    return sorted(out, key=lambda x: (order.index(x["category"]) if x["category"] in order
+                                      else len(order), x["title"].lower()))
 
 
-def list_awesome(q: str = "") -> list[dict]:
-    """[{ref, title, url}] sorted by ref; the full list is cached 24 h, q filters it."""
-    rows = _cached("awesome", 24 * 3600, _awesome_all)
-    q = (q or "").strip().lower()
-    return [r for r in rows if not q or q in r["ref"] or q in r["title"].lower()]
+def list_awesome(q: str = "", category: str = "") -> list[dict]:
+    """[{ref, title, url, category, desc}] in README category order, then by title. The full
+    list is cached 24 h; q (name or description) and category filter it."""
+    rows = _cached("awesome2", 24 * 3600, _awesome_all)
+    q, category = (q or "").strip().lower(), (category or "").strip()
+    return [r for r in rows if (not category or r["category"] == category)
+            and (not q or q in r["ref"] or q in r["title"].lower() or q in r["desc"].lower())]
+
+
+def awesome_categories() -> list[dict]:
+    """[{name, count}] in README order (the full list, cached)."""
+    counts: dict = {}
+    for r in _cached("awesome2", 24 * 3600, _awesome_all):
+        counts[r["category"]] = counts.get(r["category"], 0) + 1
+    return [{"name": k, "count": v} for k, v in counts.items()]
+
+
+def vibefather_facets() -> dict:
+    """{types: [{slug, label}], styles: [{slug, label}]} for the browse dropdowns."""
+    return {"types": [{"slug": s, "label": l} for s, l in VF_TYPES],
+            "styles": [{"slug": s, "label": l} for s, l in VF_STYLES]}
 
 
 def _vf_row(t: dict) -> dict | None:
@@ -132,18 +195,24 @@ def _vf_row(t: dict) -> dict | None:
             "url": t.get("url") or VF_SITE + slug}
 
 
-def search_vibefather(q: str = "", limit: int = 20) -> list[dict]:
-    """[{ref, title, tagline, model, preview, url}]; cached 1 h per (q, limit)."""
+def search_vibefather(q: str = "", limit: int = 20, type: str = "", style: str = "") -> list[dict]:
+    """[{ref, title, tagline, model, preview, url}]; cached 1 h per (q, limit, type, style).
+    type / style are VibeFather tag slugs (VF_TYPES / VF_STYLES or any slug)."""
     q = (q or "").strip()[:100]
     limit = max(1, min(int(limit or 20), 50))
+    type, style = (type or "").strip(), (style or "").strip()
+    for v in (type, style):
+        if v and not FACET.fullmatch(v):
+            raise DesignMdError(f"无效的筛选值：{v[:40]}", 422)
+    params = {"limit": limit, "q": q} | ({"type": type} if type else {}) | ({"style": style} if style else {})
 
     def go():
-        data = _json(VF_API + "?" + urllib.parse.urlencode({"limit": limit, "q": q}))
+        data = _json(VF_API + "?" + urllib.parse.urlencode(params))
         items = data.get("templates") if isinstance(data, dict) else data
         if not isinstance(items, list):
             raise DesignMdError("VibeFather 返回格式不对", 502)
         return [r for r in (_vf_row(t) for t in items if isinstance(t, dict)) if r][:limit]
-    return _cached(f"vf|{q}|{limit}", 3600, go)
+    return _cached(f"vf|{q}|{limit}|{type}|{style}", 3600, go)
 
 
 # ---------------------------------------------------------------- one DESIGN.md

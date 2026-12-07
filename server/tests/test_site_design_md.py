@@ -17,7 +17,15 @@ class FakeNet:
     def __init__(self):
         self.pages = {
             AW_LIST: json.dumps([{"name": "stripe", "type": "dir"}, {"name": "claude", "type": "dir"},
+                                 {"name": "zed", "type": "dir"},
                                  {"name": "README.md", "type": "file"}, {"name": "Bad Name", "type": "dir"}]),
+            D.AWESOME_README: ("# Awesome DESIGN.md\n## Collection\n### AI & LLM Platforms\n"
+                               "- [**Claude**](https://getdesign.md/claude/design-md) - Anthropic's AI assistant."
+                               " Warm terracotta accent, clean editorial layout\n"
+                               "### Fintech & Crypto\n"
+                               "- [**Stripe**](https://getdesign.md/stripe/design-md) - Payments. Purple gradients\n"),
+            f"{VF}?limit=50&q=&type=game&style=dark": json.dumps({"templates": [
+                {"slug": "neon-arcade", "title": "Neon Arcade", "model": "minimax-m4"}]}),
             D.AWESOME_RAW + "claude/DESIGN.md": "# Claude\n## Colors\n- bg #faf9f5\n",
             f"{VF}?limit=3&q=3d": json.dumps({"templates": [
                 {"slug": "3d-flower-garden-toy", "title": "3D Flower Garden Toy", "tagline": "t",
@@ -96,11 +104,34 @@ def test_cap(net):
 
 def test_awesome_list_mapping_and_cache(net):
     rows = D.list_awesome()
-    assert [r["ref"] for r in rows] == ["claude", "stripe"]
+    # README category order, then title; a folder missing from the README goes to 其他
+    assert [(r["ref"], r["category"]) for r in rows] == [
+        ("claude", "AI & LLM Platforms"), ("stripe", "Fintech & Crypto"), ("zed", D.AWESOME_OTHER)]
     assert rows[0] == {"ref": "claude", "title": "Claude",
-                       "url": "https://github.com/VoltAgent/awesome-design-md/tree/main/design-md/claude"}
+                       "url": "https://github.com/VoltAgent/awesome-design-md/tree/main/design-md/claude",
+                       "category": "AI & LLM Platforms",
+                       "desc": "Anthropic's AI assistant. Warm terracotta accent, clean editorial layout"}
     assert [r["ref"] for r in D.list_awesome("STR")] == ["stripe"]
-    assert net.calls.count(AW_LIST) == 1  # cached
+    assert [r["ref"] for r in D.list_awesome("terracotta")] == ["claude"]       # by description
+    assert [r["ref"] for r in D.list_awesome(category="Fintech & Crypto")] == ["stripe"]
+    assert D.awesome_categories() == [{"name": "AI & LLM Platforms", "count": 1},
+                                      {"name": "Fintech & Crypto", "count": 1},
+                                      {"name": D.AWESOME_OTHER, "count": 1}]
+    assert net.calls.count(AW_LIST) == 1 and net.calls.count(D.AWESOME_README) == 1  # cached
+
+
+def test_awesome_list_without_readme(net):
+    del net.pages[D.AWESOME_README]          # README unavailable: folder list still works
+    rows = D.list_awesome()
+    assert [r["ref"] for r in rows] == ["claude", "stripe", "zed"]
+    assert {r["category"] for r in rows} == {D.AWESOME_OTHER} and rows[0]["desc"] == ""
+
+
+def test_parse_readme_ignores_non_brand_lines():
+    md = ("## Collection\n### Automotive\n- [**BMW**](https://getdesign.md/bmw/design-md) - Cars.\n"
+          "- [Request](https://getdesign.md/request)\n### Empty\n## Contributing\n"
+          "- [**Bad**](https://getdesign.md/Bad Name/design-md) - x\n")
+    assert D.parse_readme(md) == {"bmw": {"title": "BMW", "category": "Automotive", "desc": "Cars."}}
 
 
 def test_vibefather_mapping(net):
@@ -109,7 +140,20 @@ def test_vibefather_mapping(net):
                      "model": "kimi-k3-1-pro", "preview": "https://media.vibefather.ai/p.webp",
                      "url": "https://vibefather.ai/templates/3d-flower-garden-toy"}]
     D.search_vibefather("3d", 3)
-    assert len(net.calls) == 1  # cached per (q, limit)
+    assert len(net.calls) == 1  # cached per (q, limit, type, style)
+
+
+def test_vibefather_browse_filters(net):
+    rows = D.search_vibefather("", 50, "game", "dark")
+    assert [r["ref"] for r in rows] == ["neon-arcade"]
+    assert net.calls[-1] == f"{VF}?limit=50&q=&type=game&style=dark"
+    for bad in ("Game", "a b", "x/y", "-x"):
+        with pytest.raises(D.DesignMdError) as e:
+            D.search_vibefather("", 50, bad, "")
+        assert e.value.status == 422
+    f = D.vibefather_facets()
+    assert {"slug": "game", "label": "游戏"} in f["types"] and {"slug": "dark", "label": "暗色"} in f["styles"]
+    assert all(D.FACET.fullmatch(x["slug"]) for x in f["types"] + f["styles"])
 
 
 def test_fetch_save_load(net, tmp_path):
@@ -166,6 +210,13 @@ def test_errors_map(env, net):
 def test_routes(env, net):
     assert env.get("/api/sites/design-md/awesome?q=cla").json()[0]["ref"] == "claude"
     assert env.get("/api/sites/design-md/vibefather?q=3d&limit=3").json()[0]["model"] == "kimi-k3-1-pro"
+    assert [r["ref"] for r in env.get("/api/sites/design-md/vibefather?limit=50&type=game&style=dark").json()] \
+        == ["neon-arcade"]
+    assert env.get("/api/sites/design-md/vibefather?type=Bad").status_code == 422
+    assert env.get("/api/sites/design-md/vibefather/facets").json()["types"][0]["slug"] == "landing-page"
+    assert env.get("/api/sites/design-md/awesome/categories").json()[0]["name"] == "AI & LLM Platforms"
+    assert [r["ref"] for r in env.get("/api/sites/design-md/awesome?category=Fintech %26 Crypto").json()] \
+        == ["stripe"]
     p = env.get("/api/sites/design-md/preview?source=awesome&ref=claude").json()
     assert p["text"].startswith("# Claude") and p["meta"]["ref"] == "claude"
     assert env.get("/api/sites/design-md/preview?source=paste&ref=x").status_code == 422

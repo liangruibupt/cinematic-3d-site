@@ -267,7 +267,18 @@ const DMD_CSS = `
 .dm-list{display:flex;flex-wrap:wrap;gap:6px;max-height:180px;overflow:auto;margin-top:8px}
 .dm-list button{border:1px solid var(--line2);background:var(--card);border-radius:99px;padding:3px 11px;cursor:pointer;font-size:12px;color:var(--ink2)}
 .dm-list button.on{border-color:var(--accent);color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
-.dm-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;margin-top:8px}
+.dm-filters{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.dm-filters label{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--ink2)}
+.dm-filters select{border:1px solid var(--line2);border-radius:8px;padding:4px 8px;background:#fff;max-width:280px}
+.dm-filters input{flex:1;min-width:220px}
+.dm-rows{max-height:320px;overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:10px;padding:4px 8px;background:var(--card)}
+.dm-cat{font-size:12px;color:var(--ink3);margin:8px 0 2px;font-weight:600}
+.dm-rows button{display:flex;gap:10px;align-items:baseline;width:100%;text-align:left;border:0;border-radius:8px;background:none;padding:5px 8px;cursor:pointer}
+.dm-rows button:hover{background:var(--accent-soft)}
+.dm-rows button.on{background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
+.dm-rows b{font-size:13px;min-width:120px}
+.dm-rows small{color:var(--ink3);font-size:12px}
+.dm-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;margin-top:8px;max-height:560px;overflow:auto}
 .dm-card{border:1px solid var(--line2);background:var(--card);border-radius:12px;padding:0;cursor:pointer;text-align:left;overflow:hidden;display:flex;flex-direction:column}
 .dm-card.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
 .dm-card img,.dm-card .st-noimg{width:100%;aspect-ratio:16/10;object-fit:cover;background:#e9e0d4;display:block}
@@ -285,44 +296,125 @@ function useDebounced(value, ms) {
   return v
 }
 
-function DmdSearch({ source, design, setDesign }) {
-  const [q, setQ] = useState('')
-  const dq = useDebounced(q.trim(), 300)
+function useRows(path) {
   const [rows, setRows] = useState(null)
   const [err, setErr] = useState(null)
   useEffect(() => {
     let alive = true
-    setErr(null)
-    const path = source === 'awesome'
-      ? `/sites/design-md/awesome?q=${encodeURIComponent(dq)}`
-      : `/sites/design-md/vibefather?q=${encodeURIComponent(dq)}&limit=12`
+    setErr(null); setRows(null)
     api(path).then((r) => { if (alive) setRows(r) }).catch((e) => { if (alive) { setErr(e.message); setRows([]) } })
     return () => { alive = false }
-  }, [source, dq])
-  const pick = (r) => setDesign({ source, ref: r.ref, item: r })
+  }, [path])
+  return [rows, err]
+}
+
+// Browse first, search optional: you do not need to remember a brand or template name.
+function DmdSearch({ source, design, setDesign }) {
+  return source === 'awesome'
+    ? <AwesomeBrowse design={design} setDesign={setDesign} />
+    : <VibeBrowse design={design} setDesign={setDesign} />
+}
+
+function AwesomeBrowse({ design, setDesign }) {
+  const [cat, setCat] = useState('')
+  const [q, setQ] = useState('')
+  const dq = useDebounced(q.trim(), 300)
+  const [cats] = useRows('/sites/design-md/awesome/categories')
+  const [all, err] = useRows('/sites/design-md/awesome')
+  const rows = (all || []).filter((r) => (!cat || r.category === cat) && (!dq
+    || [r.ref, r.title, r.desc].some((s) => (s || '').toLowerCase().includes(dq.toLowerCase()))))
+  const pick = (r) => r && setDesign({ source: 'awesome', ref: r.ref, item: r })
+  const groups = (cats || []).filter((c) => !cat || c.name === cat)
   return (
     <div>
-      <div className="st-form">
-        <input className="wide" value={q} onChange={(e) => setQ(e.target.value)}
-               placeholder={source === 'awesome' ? '搜索品牌，例如 claude、cursor' : '搜索模板，例如 3d、garden、portfolio'} />
-        {rows === null && <span className="muted">加载中…</span>}
-      </div>
-      {rows && rows.length === 0 && !err && <p className="muted">没有找到。</p>}
-      {source === 'awesome'
-        ? <div className="dm-list">
-            {(rows || []).map((r) => (
-              <button key={r.ref} className={design.ref === r.ref ? 'on' : ''} onClick={() => pick(r)}>{r.title || r.ref}</button>
+      <div className="st-form dm-filters">
+        <label>分类
+          <select value={cat} onChange={(e) => setCat(e.target.value)}>
+            <option value="">全部（{(all || []).length}）</option>
+            {(cats || []).map((c) => <option key={c.name} value={c.name}>{c.name}（{c.count}）</option>)}
+          </select>
+        </label>
+        <label>品牌
+          <select value={rows.some((r) => r.ref === design.ref) ? design.ref : ''}
+                  onChange={(e) => pick(rows.find((r) => r.ref === e.target.value))}>
+            <option value="">选择一个品牌…</option>
+            {groups.map((g) => (
+              <optgroup key={g.name} label={g.name}>
+                {rows.filter((r) => r.category === g.name).map((r) => <option key={r.ref} value={r.ref}>{r.title}</option>)}
+              </optgroup>
             ))}
-          </div>
-        : <div className="dm-cards">
-            {(rows || []).map((r) => (
-              <button key={r.ref} className={`dm-card ${design.ref === r.ref ? 'on' : ''}`} onClick={() => pick(r)}>
-                {r.preview ? <img src={r.preview} alt="" loading="lazy" /> : <i className="st-noimg" />}
-                <span><b>{r.title || r.ref}</b>{r.tagline && <small>{r.tagline}</small>}
-                  {r.model && <em className="dm-model">{r.model}</em>}</span>
+          </select>
+        </label>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="按名称或描述筛选（可选），例如 dark、serif、editorial" />
+        {all === null && <span className="muted">加载中…</span>}
+      </div>
+      {all && rows.length === 0 && !err && <p className="muted">没有匹配的品牌。</p>}
+      <div className="dm-rows">
+        {groups.map((g) => {
+          const items = rows.filter((r) => r.category === g.name)
+          return items.length > 0 && <div key={g.name}>
+            <div className="dm-cat">{g.name}</div>
+            {items.map((r) => (
+              <button key={r.ref} className={design.ref === r.ref ? 'on' : ''} onClick={() => pick(r)}>
+                <b>{r.title}</b>{r.desc && <small>{r.desc}</small>}
               </button>
             ))}
-          </div>}
+          </div>
+        })}
+      </div>
+      {err && <div className="error">{err}</div>}
+    </div>
+  )
+}
+
+function VibeBrowse({ design, setDesign }) {
+  const [type, setType] = useState('')
+  const [style, setStyle] = useState('')
+  const [model, setModel] = useState('')
+  const [q, setQ] = useState('')
+  const dq = useDebounced(q.trim(), 300)
+  const [facets] = useRows('/sites/design-md/vibefather/facets')
+  const p = new URLSearchParams({ q: dq, limit: '50', type, style })
+  const [rows, err] = useRows(`/sites/design-md/vibefather?${p}`)
+  const models = [...new Set((rows || []).map((r) => r.model).filter(Boolean))].sort()
+  const shown = (rows || []).filter((r) => !model || r.model === model)
+  const pick = (r) => setDesign({ source: 'vibefather', ref: r.ref, item: r })
+  return (
+    <div>
+      <div className="st-form dm-filters">
+        <label>类型
+          <select value={type} onChange={(e) => setType(e.target.value)}>
+            <option value="">全部</option>
+            {(facets?.types || []).map((f) => <option key={f.slug} value={f.slug}>{f.label}</option>)}
+          </select>
+        </label>
+        <label>风格
+          <select value={style} onChange={(e) => setStyle(e.target.value)}>
+            <option value="">全部</option>
+            {(facets?.styles || []).map((f) => <option key={f.slug} value={f.slug}>{f.label}</option>)}
+          </select>
+        </label>
+        <label>生成模型
+          <select value={models.includes(model) ? model : ''} onChange={(e) => setModel(e.target.value)}>
+            <option value="">全部</option>
+            {models.map((m) => <option key={m} value={m}>{m}</option>)}
+          </select>
+        </label>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="关键词（可选），例如 3d、garden" />
+        {rows === null && <span className="muted">加载中…</span>}
+      </div>
+      {rows && <p className="muted" style={{ fontSize: 12, margin: '6px 0 0' }}>
+        显示 {shown.length} 个模板{rows.length >= 50 ? '（每次最多 50 个，用类型、风格或关键词缩小范围）' : ''}</p>}
+      {rows && shown.length === 0 && !err && <p className="muted">没有匹配的模板。</p>}
+      <div className="dm-cards">
+        {shown.map((r) => (
+          <button key={r.ref} className={`dm-card ${design.ref === r.ref ? 'on' : ''}`} onClick={() => pick(r)}>
+            {r.preview ? <img src={r.preview} alt="" loading="lazy" /> : <i className="st-noimg" />}
+            <span><b>{r.title || r.ref}</b>{r.tagline && <small>{r.tagline}</small>}
+              {r.model && <em className="dm-model">{r.model}</em>}</span>
+          </button>
+        ))}
+      </div>
       {err && <div className="error">{err}</div>}
     </div>
   )
