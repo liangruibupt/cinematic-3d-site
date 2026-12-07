@@ -1,11 +1,13 @@
 # 3D 网站：电影感滚动叙事网站生成
 
-一个主题 + 可选的 3D 模型 → 一个可以直接打开的静态网站：每一节一个镜头和一段文案，滚动时相机在场景和模型之间运动，可以有部件标注、参数表、对比和时间线，文案里的数字带出处。接口约定见 [SITE_CONTRACT.md](SITE_CONTRACT.md)，代码在 `server/app/site/`，工作室页面是 `/site`（[STUDIO.md](STUDIO.md#3d-网站site)）。
+一个主题 + 可选的 3D 模型 → 一个可以直接打开的静态网站：每一节一个镜头和一段文案，滚动时相机在场景和模型之间运动，可以有部件标注、参数表、对比和时间线，文案里的数字带出处。接口约定见 [SITE_CONTRACT.md](SITE_CONTRACT.md)，代码在 `server/app/site/`，网页是 `/site`（启动方法见 [README](../README.md#快速开始)，端口 8766）。
+
+这部分原来是 [explainer_video_platform](https://github.com/liangruibupt/explainer_video_platform) 的 `/site` 页面，后来拆成本仓库（见 [SPLIT_CONTRACT.md](SPLIT_CONTRACT.md)）。下文的实测都是拆分前在平台工作室里跑的，作为历史记录保留；文中「复用 Canvas」的模块拆分后复制到了本仓库的 `server/app/canvas/`，「素材库」在本仓库指自己的素材库 `data/library/`，不再读平台的素材库。
 
 ## 能做什么
 
 - **任意主题**：代码、提示词和风格预置里没有任何具体主题、行业或模型的写死内容，主题相关的一切都来自规划（plan）、设计约定（theme）、预置和资产。验收用的三个题目只是测试（见[验收用例](#验收用例)），集成步骤会 grep 检查代码里没有它们的专门内容。
-- **任意模型，或者没有模型**：Sketchfab 上 CC 许可的模型、素材库里的 GLB、上传的 GLB；图生 3D 只做配角和道具。没有模型时只用程序化场景（地形、网格、粒子、天际线等）。
+- **任意模型，或者没有模型**：Sketchfab 上 CC 许可的模型、素材库里的 GLB、上传的 GLB；图生 3D 只做配角和道具（图生 3D 在 explainer_video_platform 里，本仓库没有，生成好的 GLB 可以上传）。没有模型时只用程序化场景（地形、网格、粒子、天际线等）。
 - **网站类型**（`site_type`）：
 
 | 类型 | 适合 | 镜头和节型 |
@@ -47,7 +49,7 @@ plan 和 assets 并行：plan 只需要模型的包围盒和部件列表。所�
 
 | key | 名称 | 做法 |
 |---|---|---|
-| `research` | 理解需求 + 联网检索 | 复用 Canvas 的 `app.canvas.research`：Opus 写检索词，AgentCore Web Search 检索，只留检索结果里写明的事实（带来源） |
+| `research` | 理解需求 + 联网检索 | 复用 Canvas 的 `app.canvas.research`（[server/app/canvas/research.py](../server/app/canvas/research.py)，网关见 [infra/websearch/](../infra/websearch/)）：Opus 写检索词，AgentCore Web Search 检索，只留检索结果里写明的事实（带来源） |
 | `plan` | Opus 5.5 规划网站（节、镜头、文案） | 一次 Opus 调用写 `plan.json`（[规划格式](#规划-plan)），`normalise` 去掉不存在的事实和资产 id、把 kind 和 ease 映射到允许的值；`validate_plan` 有问题时带着问题修一次；最后兜底：截短超长文案，把进了模型包围盒的相机点沿包围盒中心方向推出去。仍有问题写进 `plan_problems.json`，任务继续 |
 | `assets` | 导入与优化模型（真实尺寸、减面压缩） | 和 plan 并行（测试用 barrier 证明确实并行）。见[模型](#模型) |
 | `design` | 样张与设计约定 | 写 `theme.json` 和一节样板 `sections/<id>.js`；样板由代码挑信息最多的节（不是 hero / outro，不是第一节或最后一节）。截图 5 个 p 值 + 一次视觉检查，最多 2 轮，第一轮没有 error 就结束 |
@@ -85,16 +87,16 @@ plan 和 assets 并行：plan 只需要模型的包围盒和部件列表。所�
 
 ## 模型
 
-代码在 `server/app/site/assets.py`，GLB 处理是 Node 脚本 `infra/site/glb_tool.mjs`（`@gltf-transform/core`、`extensions`、`functions` 4.5.1，`meshoptimizer` 1.3.0，`sharp` 0.35.6，钉在 `infra/site/packages.txt`，`infra/site/setup.sh` 装到 `~/.cache/explainer-video/site-node`）。
+代码在 `server/app/site/assets.py`，GLB 处理是 Node 脚本 `infra/site/glb_tool.mjs`（`@gltf-transform/core`、`extensions`、`functions` 4.5.1，`meshoptimizer` 1.3.0，`sharp` 0.35.6，钉在 `infra/site/packages.txt`，`infra/site/setup.sh` 装到 `$EVP_TOOLS/site-node`，默认 `~/.cache/explainer-video/site-node`，和 explainer_video_platform 共用）。
 
 ### 来源
 
 | 来源 | 怎么导入 | 许可证 |
 |---|---|---|
 | Sketchfab | 粘贴模型链接：先读 `/v3/models/<uid>` 显示名称、作者、面数和许可证卡片，确认后用 Download API 下载 | 见下表 |
-| 素材库 GLB | 从 `app.assets` 选（只读调用） | 素材自己的许可证；没有写的当作用户自己的素材 |
+| 素材库 GLB | 从本仓库的素材库 `app.assets`（`data/library/`）选（只读调用） | 素材自己的许可证；没有写的当作用户自己的素材 |
 | 上传 GLB | 上传时填名称、作者、许可证和真实尺寸 | 同上 |
-| 图生 3D | `app.mesh`，只做配角和道具 | 同上 |
+| 图生 3D | explainer_video_platform 的 `app.mesh`（[docs/MESH.md](https://github.com/liangruibupt/explainer_video_platform/blob/master/docs/MESH.md)），只做配角和道具；本仓库没有，生成好的 GLB 可以上传 | 同上 |
 
 Sketchfab 许可证规则（`check_license`）：
 
@@ -141,7 +143,7 @@ T1 实测（每个模型 6 个角度、一次视觉调用）：
 
 每个模型单独的用时和成本没有记录；整个资产步骤（导入、优化、尺寸、三次视觉标注）95.4 秒、4 次调用、$0.25。
 
-缩略图 `thumb.jpg`：资产部分复用 3D 预演的转台渲染，它的加载器不支持 meshopt，所以是不带贴图的白模；集成步骤改成用运行时渲染带贴图的静帧（`optimize(..., thumb=True)`，覆盖转台的白模帧；渲染失败时保留原来的缩略图），转台视频变成可选。
+缩略图 `thumb.jpg`：在平台里，资产部分复用 3D 预演（[PREVIS_CONTRACT.md](https://github.com/liangruibupt/explainer_video_platform/blob/master/docs/PREVIS_CONTRACT.md)，Remotion）的转台渲染，它的加载器不支持 meshopt，所以是不带贴图的白模（本仓库的 `app.previs.assets_build.turntable()` 改用 Playwright + vendored three + FFmpeg，不依赖 Remotion）；集成步骤改成用运行时渲染带贴图的静帧（`optimize(..., thumb=True)`，覆盖转台的白模帧；渲染失败时保留原来的缩略图），转台视频变成可选。
 
 ## 规划（plan）
 
@@ -264,7 +266,7 @@ T1 带运动重新生成一次：683 秒、$3.49。之后的修复轮修掉暗�
 
 - **设计约定** `theme.json`：`palette`（bg、ink、dim、accent、accent2）、`font`、`type`（rem）、`moods`（每个 mood 的 light、env、fog、ground、sky）、`mood_default`、`post`（bloom、dof、grain、vignette）、`layout`（文案栏在 left / right / center）、`hotspot_style`、`notes`。plan 先于 design 运行，所以 plan 起 mood 名，design 给每个名字补上参数。mood 和后期参数的格式以运行时 `kit.js` 为准（集成步骤统一了两边的格式，写进接口约定，见 [SITE_CONTRACT §6.1](SITE_CONTRACT.md#61-mood-和-post-的格式集成时统一以运行时-kitjs-为准)）。
 - **样板节**：在预置（或自动选的预置）上写 `theme.json` 和样板节，截图 5 个 p 值，一次视觉检查，最多 2 轮。
-- **sub-agent**：`SectionWorker` 继承 Canvas 精细模式的 `app.canvas.workers.SceneWorker`（导入，不复制），复用笔记、消息管理、图片裁剪、最佳版本、轮数和报告。提示词写明 `check_section` 的规则（不能用 `window`、`import`，一切经 `ctx`）和 kit 函数清单。
+- **sub-agent**：`SectionWorker` 继承 Canvas 精细模式（[CANVAS_AGENTS.md](https://github.com/liangruibupt/explainer_video_platform/blob/master/docs/CANVAS_AGENTS.md)）的 `app.canvas.workers.SceneWorker`（在平台里是导入；拆分后复制到本仓库 [server/app/canvas/workers.py](../server/app/canvas/workers.py)），复用笔记、消息管理、图片裁剪、最佳版本、轮数和报告。提示词写明 `check_section` 的规则（不能用 `window`、`import`，一切经 `ctx`）和 kit 函数清单。
 - **统一检查**：复用 `app.canvas.review` 的分组、总览图和重试，另加上面的 5 种 issue；`perf` 按 40 万三角形 / 每帧 300 draw call 的预算判断，用场景的 `calls`（含阴影），`frame_calls` 单独报告。
 
 ## 风格预置
@@ -315,26 +317,26 @@ T1 带运动重新生成一次：683 秒、$3.49。之后的修复轮修掉暗�
 代码在 `server/app/site/deploy.py`，只在作品页点「部署」按钮（浏览器先弹确认，接口要 `confirm: true`）时运行。
 
 - 部署前检查，任何一条不满足就拒绝，并且不调用任何 AWS 接口：所有资产 `deploy_ok`、网站已完成、`dist/` 存在。有许可证限制时按钮是灰的，并显示原因。
-- 第一次部署创建私有桶 `evp-sites-<账号>-us-east-1`（屏蔽公开访问、服务端加密）、一个 OAC、一个 CloudFront 分发服务所有站点，桶策略只允许这个分发的 ARN。
+- 第一次部署创建私有桶 `evp-sites-<账号>-us-east-1`（`evp` 是 explainer_video_platform 的缩写，拆分后沿用这个名字，已部署的网站不受影响；屏蔽公开访问、服务端加密）、一个 OAC、一个 CloudFront 分发服务所有站点，桶策略只允许这个分发的 ARN。
 - 之后只上传 `dist/` 到 `<id>/` 前缀（带 content type），删除这个前缀下多余的文件，做一次 `/<id>/*` 的 invalidation。
 - 地址是 `https://<分发域名>/<id>/index.html`（CloudFront 不会给子路径补 `index.html`；要 `/<id>/` 需要加一个 viewer-request 函数）。
 - 测试用假的 boto3 客户端（venv 里没有 moto）；验收**没有**真实创建 AWS 资源，真实部署等 Liang 确认。删除网站不会删 S3 上的文件。
 
 ## 录屏
 
-`server/app/site/record.py`：Chromium（SwiftShader）里按帧调用 `__seek`，截图经管道交给 FFmpeg，生成 1920×1080、30 fps 的 `record.mp4`；Playwright 直接提供 `dist/`，不开端口、不联网。可以勾选「导入素材库」（`source.type = "site"`），作为讲解视频的素材。
+`server/app/site/record.py`：Chromium（SwiftShader）里按帧调用 `__seek`，截图经管道交给 FFmpeg，生成 1920×1080、30 fps 的 `record.mp4`；Playwright 直接提供 `dist/`，不开端口、不联网。可以勾选「导入素材库」（`source.type = "site"`），存进本仓库的素材库 `data/library/`；在平台里它曾作为讲解视频的素材。
 
 实测：一个 2D canvas 演示页录 6 秒用了 65 秒，约每帧 0.36 秒，所以 30 秒至少 3 分钟；three.js 网站在 SwiftShader 下更慢：T1（三个模型）录 15 秒（450 帧，1920×1080、30 fps）用了 716 秒，约每帧 1.6 秒，MP4 16.6 MB。6 秒片段：[t1_record_6s.mp4](media/site/t1_record_6s.mp4)。
 
-## 在工作室里用
+## 在网页里用
 
-1. 打开「创作 → 3D 网站」（`/site`）。
+1. `scripts/studio.sh start`，打开 http://127.0.0.1:8766 的「3D 网站」页（`/site`）。
 2. 写主题和 brief（可选），选网站类型（默认「自动」）、节数（4–10，默认 6）和风格预置卡片（默认「自动」）。
 3. 选模型：已导入的模型（主角 / 配角、许可证标记），或在标签页里粘贴 Sketchfab 链接（先看许可证卡片再导入）、从素材库选、上传 GLB。不选模型也可以。
 4. 可选「样张需人工确认」和「录屏」，点开始。
 5. 作品页（`/site/:id`）显示步骤；等待确认时看样张截图，通过或写意见重做。完成后看 iframe 预览、评估报告、许可证表（链接到 `credits.html`），可以录屏、下载，或点「部署」。
 
-Sketchfab 导入要先配置 API token（设置里的 Sketchfab 卡片，界面上只显示掩码；或环境变量 `SKETCHFAB_TOKEN`）。
+Sketchfab 导入要先配置 API token（设置页的 Sketchfab 卡片，界面上只显示掩码；或环境变量 `SKETCHFAB_TOKEN`；或 `~/.env` 里的 `SKETCHFAB_TOKEN=`）。
 
 ## 验收用例
 
