@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 import app.site as site_pkg
-from app import pipeline as core
+from app import paths as core
 from app.canvas import research as canvas_research
 from app.site import pipeline as P
 

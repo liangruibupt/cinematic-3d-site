@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from app import pipeline
+from app import paths as pipeline  # the platform's app.pipeline constants live in app.paths
 from app.site import assets as A
 
 SITE_NODE = Path(pipeline.TOOLS) / "site-node" / "node_modules" / "@gltf-transform" / "functions"
@@ -526,9 +526,7 @@ def test_inspect_glb(data):
 
 @needs_node
 def test_real_turntable_thumbnail(data):
-    """Calls app.previs.assets_build.turntable for real (Remotion + SwiftShader, about 30 s)."""
-    if not (Path(pipeline.TOOLS) / "remotion-base" / "node_modules" / ".bin" / "remotion").exists():
-        pytest.skip("no Remotion base")
+    """Calls app.previs.assets_build.turntable for real (Playwright + SwiftShader, about 20 s)."""
     rec = A.import_glb(vehicle(data / "toy.glb"), {"name": "Toy TT", "real_size_m": {"axis": "length", "value": 5.5}})
     rec = A.optimize(rec["id"], turntable=True)   # the clay turntable is optional now
     d = A.root() / rec["id"]
