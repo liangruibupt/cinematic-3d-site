@@ -147,15 +147,52 @@ def test_brief_design_rules_with_design_md(tmp_path, fake_md):
     b = W.section_brief(ctx(tmp_path), "s2")
     r = b["design_rules"]
     assert "Don't use pure black." in r and "Tiempos Headline" in r and "Body: Styrene B" in r
-    assert "|---" not in r and "lorem" not in r and "#d97757" not in r
+    assert "Buttons are pill shaped." in r and "8px spacing grid" in r          # components, layout
+    assert "|---" not in r and "#d97757" not in r                                # no table rule, no colours
+    assert r.count("lorem") < 200     # the long Voice section is clipped to its share
+    assert r.index("Typography") < r.index("Do's and Don'ts") < r.index("Components")
     json.dumps(b)
+
+
+VF_DOC = """---
+name: "Trip"
+typography:
+  display: { family: "Lora", weights: [500] }
+---
+# Trip — Design System
+## Colors
+- **Coral** `#D96A4B` — the one accent.
+## Spacing & shape
+- Radius: 10px on cards, buttons and photos.
+## Motion
+- Nothing bounces.
+## Imagery
+Real photography: big skies, fjords, cool blues and greens with warm light.
+## Tone
+Calm, plain, confident.
+"""
+
+
+def test_design_rules_vibefather_layout_without_dos():
+    # VibeFather files have no Do's and Don'ts section; their rules live elsewhere
+    r = D.design_rules(VF_DOC)
+    for want in ("Lora", "Radius: 10px", "Nothing bounces.", "big skies, fjords", "Calm, plain"):
+        assert want in r, want
+    assert "#D96A4B" not in r
+    assert D.has_imagery(VF_DOC) and not D.has_imagery(DOC)
+
+
+def test_imagery_rule_only_with_an_imagery_section():
+    assert D.IMAGERY_RULE in D.design_md_text(VF_DOC, {"title": "Trip"})
+    assert D.IMAGERY_RULE not in D.design_md_text(DOC, META)
+    assert "signature page components" in D.design_md_text(DOC, META)
 
 
 def test_brief_design_rules_cap(tmp_path, fake_md):
     big = "## Do's and Don'ts\n" + "".join(f"- Don't do thing {i} at all.\n" for i in range(400))
     fake_md[str(tmp_path)] = (big, META)
     r = W.section_brief(ctx(tmp_path), "s2")["design_rules"]
-    assert len(r) <= 2500 and r.endswith("...")
+    assert len(r) <= D.RULES_LIMIT and r.endswith("...")
 
 
 # ---- credits ---------------------------------------------------------------------------------
@@ -185,3 +222,50 @@ def test_write_credits_reads_design_md(tmp_path, fake_md):
     assert "设计规范" in out.read_text()
     out = ev.write_credits(tmp_path / "other", {"title": "t"}, [])
     assert "设计规范" not in out.read_text()
+
+
+# ---- theme.ui (page components from a DESIGN.md) ---------------------------------------------
+
+def test_theme_ui_defaults_keep_the_old_look():
+    t, problems = D.normalize_theme({}, None)
+    assert t["ui"] == D.DEFAULT_UI and problems == []
+
+
+def test_theme_ui_checked_and_resolved():
+    pal = {"bg": "#F6F2E9", "ink": "#163A4A", "dim": "#5C7385", "accent": "#D96A4B", "accent2": "#C9A227"}
+    t, problems = D.normalize_theme({"palette": pal, "ui": {
+        "radius": 10, "kicker": "rule", "kicker_color": "dim", "heading_weight": 520,
+        "specs": "card", "label": "solid", "card_bg": "#FCFAF4", "rule": "#DDD5C4",
+        "hero": "overlay", "hero_overlay": "ink", "hero_ink": "#FCFAF4"}})
+    ui = t["ui"]
+    assert ui["radius"] == 10 and ui["kicker"] == "rule" and ui["heading_weight"] == 500
+    assert ui["hero"] == "overlay" and ui["hero_overlay"] == "#163A4A"     # palette name resolved
+    assert problems == []
+
+
+def test_theme_ui_rejects_bad_values_and_low_contrast_hero():
+    t, problems = D.normalize_theme({"ui": {"radius": 99, "kicker": "fancy", "card_bg": "url(x)",
+                                            "hero": "overlay", "hero_overlay": "#777777",
+                                            "hero_ink": "#888888"}})
+    ui = t["ui"]
+    assert ui["radius"] == 24 and ui["kicker"] == "plain" and ui["card_bg"] is None
+    assert ui["hero"] == "page" and ui["hero_overlay"] is None                # 1.2:1 contrast
+    assert any("ui.kicker" in p for p in problems) and any("contrast" in p for p in problems)
+    assert D.contrast("#000000", "#ffffff") > 20
+
+
+def test_runtime_applies_theme_ui():
+    root = Path(D.__file__).parent / "runtime"
+    js, html = (root / "site.js").read_text(), (root / "index.html").read_text()
+    for k in ("ui-kicker-rule", "ui-specs-card", "ui-label-solid", "ui-hero-overlay", "--ui-radius",
+              "--hero-ink"):
+        assert k in js or k.replace("ui-", "") in js, k
+        assert k in html, k
+    assert "theme.ui" in D.design_md_text("# X\n## Colors\n- a", {"title": "X"})
+
+
+def test_overlay_hero_left_out_of_sky_checks():
+    plan = {"sections": [{"id": "hero", "kind": "hero"}, {"id": "a", "kind": "feature"}]}
+    assert ev.overlay_hero_ids(plan, {"ui": {"hero": "overlay"}}) == ["hero"]
+    assert ev.overlay_hero_ids(plan, {"ui": {"hero": "page"}}) == []
+    assert ev.overlay_hero_ids(plan, {}) == []

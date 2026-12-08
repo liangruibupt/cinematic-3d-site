@@ -57,6 +57,18 @@ function applyTheme() {
   $('vignette').style.opacity = String(clamp(Number(post.vignette) || 0));
   $('grain').style.opacity = String(clamp(Number(post.grain) || 0) * 0.6);
   document.body.classList.add(`layout-${['left', 'right', 'center'].includes(THEME.layout) ? THEME.layout : 'left'}`);
+  // theme.ui: the page's own components (design.normalize_ui); absent = the default look
+  const ui = THEME.ui || {};
+  if (Number.isFinite(ui.radius)) r.setProperty('--ui-radius', `${ui.radius}px`);
+  if (ui.heading_weight) r.setProperty('--h-weight', String(ui.heading_weight));
+  if (ui.card_bg) r.setProperty('--ui-card', ui.card_bg);
+  if (ui.rule) r.setProperty('--ui-rule', ui.rule);
+  if (ui.kicker_color) r.setProperty('--kicker', `var(--${ui.kicker_color})`);
+  if (ui.hero_overlay) r.setProperty('--hero-overlay', ui.hero_overlay);
+  if (ui.hero_ink) r.setProperty('--hero-ink', ui.hero_ink);
+  for (const [k, on] of [['kicker-rule', ui.kicker === 'rule'], ['specs-card', ui.specs === 'card'],
+                         ['label-solid', ui.label === 'solid'], ['hero-overlay', ui.hero === 'overlay']])
+    if (on) document.body.classList.add(`ui-${k}`);
   document.documentElement.lang = PLAN.language || 'zh';
   const zh = String(PLAN.language || 'zh').startsWith('zh');
   $('foot').innerHTML = `<a href="credits.html">${zh ? '模型署名与许可' : 'Credits'}</a>`;
