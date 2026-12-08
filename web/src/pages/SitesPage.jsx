@@ -12,6 +12,7 @@ export const SITE_TYPES = [
   { id: 'place', label: '漫游', hint: '建筑 / 空间 / 地点：相机穿行一个大场景' },
   { id: 'brand', label: '品牌', hint: '品牌 / 作品集首页：抽象几何、粒子，可以没有模型' },
 ]
+const RECENT = 8 // 「最近的网站」 shows this many; the rest are in 作品集 (/works)
 export const siteTypeLabel = (id) => SITE_TYPES.find((t) => t.id === id)?.label || id || '—'
 
 export const SITE_CSS = `
@@ -612,10 +613,13 @@ export default function SitesPage() {
 
       <ModelPicker picked={picked} setPicked={setPicked} />
 
-      <div className="section-head"><h2>最近的网站</h2></div>
+      <div className="section-head"><h2>最近的网站</h2>
+        {sites && sites.length > 0 && <Link to="/works" className="more">
+          {sites.length > RECENT ? `作品集（全部 ${sites.length} 个）→` : '作品集 →'}</Link>}
+      </div>
       {sites && sites.length === 0 && <div className="empty">还没有网站。</div>}
       <div className="st-list">
-        {(sites || []).map((s) => (
+        {[...(sites || [])].sort((a, b) => (b.created || 0) - (a.created || 0)).slice(0, RECENT).map((s) => (
           <Link key={s.id} to={`/site/${s.id}`} className="st-item">
             <b>{s.title || s.topic}</b>
             <span className="muted">{siteTypeLabel(s.site_type_resolved || s.site_type)} · {s.sections} 节 · {ago(s.created)}</span>

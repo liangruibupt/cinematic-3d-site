@@ -120,12 +120,35 @@ class SiteIn(BaseModel):
     design_md: Optional[DesignMdIn] = None
 
 
+THUMB_W = 480  # 作品集 cards
+
+
+def _thumb_source(site_id: str) -> Path | None:
+    """The still to use as a card thumbnail: the first section at p closest to 0.5
+    (eval/stills.json order follows the plan), else any eval still."""
+    d = P.site_dir(site_id) / "eval"
+    try:
+        rows = json.loads((d / "stills.json").read_text())
+    except (OSError, ValueError):
+        rows = []
+    rows = [r for r in rows if isinstance(r, dict) and not r.get("errors") and r.get("path")]
+    if rows:
+        first = rows[0].get("section")
+        same = [r for r in rows if r.get("section") == first] or rows
+        p = d / "stills" / Path(min(same, key=lambda r: abs(float(r.get("p") or 0) - 0.5))["path"]).name
+        if p.is_file():
+            return p
+    return next(iter(sorted((d / "stills").glob("*.png"))), None) if (d / "stills").is_dir() else None
+
+
 def summary(job: dict) -> dict:
     keys = ("id", "topic", "title", "site_type", "site_type_resolved", "style_preset", "preset_id",
             "status", "created", "updated", "sections", "eval", "deploy", "recorded", "local_only",
             "design_md")
+    has_thumb = (P.site_dir(job["id"]) / "eval" / "thumb.jpg").is_file() or bool(_thumb_source(job["id"]))
     return {k: job.get(k) for k in keys} | {
-        "preview_url": f"/sites/{job['id']}/" if job.get("dist") else None}
+        "preview_url": f"/sites/{job['id']}/" if job.get("dist") else None,
+        "thumb_url": f"/api/sites/{job['id']}/thumb" if has_thumb else None}
 
 
 @router.get("")
@@ -483,6 +506,25 @@ def get_site(site_id: str):
                   "credits": P.credits_rows(metas),
                   "credits_url": f"/sites/{site_id}/credits.html"
                   if (P.site_dir(site_id) / "dist" / "credits.html").exists() else None}
+
+
+@router.get("/{site_id}/thumb")
+def site_thumb(site_id: str):
+    """A small JPEG of one evaluation still (eval/thumb.jpg, made once and kept)."""
+    _job(site_id)
+    out = P.site_dir(site_id) / "eval" / "thumb.jpg"
+    src = _thumb_source(site_id)
+    if src and (not out.is_file() or out.stat().st_mtime < src.stat().st_mtime):
+        from PIL import Image
+        with Image.open(src) as im:
+            im = im.convert("RGB")
+            im.thumbnail((THUMB_W, THUMB_W))
+            tmp = out.with_suffix(".tmp.jpg")
+            im.save(tmp, "JPEG", quality=82)
+            tmp.replace(out)
+    if not out.is_file():
+        raise HTTPException(404, "no thumbnail yet")
+    return FileResponse(out, media_type="image/jpeg")
 
 
 @router.delete("/{site_id}")
