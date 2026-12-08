@@ -523,7 +523,20 @@ MD_PRIORITY = re.compile(r"colou?r|palette|typograph|font|layout|spacing|grid|co
                          r"|do'?s|don'?t|颜色|色彩|配色|字体|排版|布局|间距|组件|禁忌", re.I)
 MD_DOS = re.compile(r"do'?s|don'?t|禁忌|注意事项|应该|不要", re.I)
 MD_TYPE = re.compile(r"typograph|font|字体|排版", re.I)
-RULES_LIMIT = 2500
+# Rule-bearing sections for the section writers, in priority order. DESIGN.md files differ:
+# awesome-design-md has Components + Do's and Don'ts; VibeFather has Spacing & shape, Motion,
+# Imagery and Tone and no Do's section. Each kind is matched by heading, in any format.
+MD_RULE_KINDS = (
+    ("Do's and Don'ts", MD_DOS),
+    ("Imagery (the 3D scene stands in for it)", re.compile(
+        r"imager|photo|illustrat|picture|visual|scene|art direction|图片|图像|摄影|插画|视觉", re.I)),
+    ("Components", re.compile(r"component|button|card|badge|chip|组件|按钮|卡片", re.I)),
+    ("Spacing and shape", re.compile(r"spacing|shape|radius|layout|grid|elevation|depth|间距|圆角|布局|层次", re.I)),
+    ("Motion", re.compile(r"motion|animat|transition|interaction|动效|动画|交互", re.I)),
+    ("Tone", re.compile(r"tone|voice|mood|personality|overview|基调|语气|氛围|概述", re.I)),
+)
+MD_IMAGERY = MD_RULE_KINDS[1][1]
+RULES_LIMIT = 4000
 FONT_RULE = (
     "Fonts: the site is offline. Never use a font URL, @font-face, @import or a font CDN. Map "
     "each web font the DESIGN.md names to the closest local/system stack with CJK fallbacks: "
@@ -605,32 +618,68 @@ def design_md_cut(text: str, limit: int) -> str:
     return ("\n\n".join(x for x in out if x))[: limit - len(note) - 2] + "\n\n" + note
 
 
+IMAGERY_RULE = (
+    "This DESIGN.md has an imagery section, and the site has no photos: the 3D scene stands "
+    "in for that imagery, so here the DESIGN.md beats the style preset for the scene's look "
+    "too. Match its subject matter, sky, light, colour temperature, atmosphere and "
+    "composition (for example a full-bleed landscape hero means a full-bleed scene with the "
+    "headline over a soft scrim in its overlay colour). Keep from the preset only what the "
+    "DESIGN.md does not decide: camera pacing, post-processing strength, layout side and "
+    "hotspot behaviour. Drop preset traits that contradict it (paper fog, matte "
+    "printed-illustration look, glow, neon) and say so in the reason.")
+
+
+def has_imagery(text: str | None) -> bool:
+    """True when the DESIGN.md has an imagery / photography / illustration section."""
+    return any(any(MD_IMAGERY.search(n) for n in b["path"][-1:])
+               for b in _md_blocks(_front_matter(text or "")[1]) if b["body"].strip())
+
+
 def design_md_text(text: str, meta: dict | None, limit: int = 12000) -> str:
     """The DESIGN.md prompt section (§2.3): heading, precedence, font rule, no brand copy,
     then the (cut) text."""
     meta = meta or {}
     title = str(meta.get("title") or meta.get("ref") or "DESIGN.md")
     src = "/".join(x for x in (str(meta.get("source") or ""), str(meta.get("ref") or "")) if x)
+    body = str(text or "").strip()
     head = (f"## DESIGN.md ({title}, {src or 'paste'})\n"
             "Precedence: HUMAN NOTES > this DESIGN.md for everything on the page (palette, "
             "typography, spacing, cards, buttons, labels, do's and don'ts) > the style preset, "
             "which only supplies the 3D scene (moods, light, post, layout, hotspot style). "
             "Take theme.palette, theme.font, theme.type and the text styling from it.\n"
+            "Rebuild its signature page components in the section HTML with the kit: eyebrows, "
+            "primary and secondary buttons, cards, pills/chips, badges or stamps, rules and "
+            "captions, with its radii, borders and spacing. A page that only borrows its colours "
+            "does not follow it.\n"
+            + (IMAGERY_RULE + "\n" if has_imagery(body) else "")
             + FONT_RULE + "\n"
             "Borrow the design system only: never copy the brand's logo, name, slogans or "
             "wording; all copy comes from the plan.\n\n")
-    return head + design_md_cut(str(text or "").strip(), limit)
+    return head + design_md_cut(body, limit)
+
+
+def _clip(s: str, n: int) -> str:
+    return s if len(s) <= n else s[: n - 4].rstrip() + " ..."
 
 
 def design_rules(text: str | None, limit: int = RULES_LIMIT) -> str:
-    """Short rules for each section writer: the Do's and Don'ts plus the typography
-    hierarchy lines (bullets / table rows), at most `limit` chars; '' when none."""
+    """Rules for each section writer, at most `limit` chars ('' when none): the typography
+    hierarchy first, then each rule-bearing section (MD_RULE_KINDS: Do's and Don'ts, Imagery,
+    Components, Spacing and shape, Motion, Tone) under its kind, whatever the file calls it.
+    Each kind gets an even share of the room left, so one long section cannot push out the rest."""
     if not text:
         return ""
     fm, rest = _front_matter(text)
-    blocks = _md_blocks(rest)
-    dos = [b["body"].strip() for b in blocks if b["body"].strip()
-           and any(MD_DOS.search(n) for n in b["path"])]
+    blocks = [b for b in _md_blocks(rest) if b["body"].strip()]
+    used, kinds = set(), []
+    for label, rx in MD_RULE_KINDS:
+        got = []
+        for i, b in enumerate(blocks):
+            if i not in used and any(rx.search(n) for n in b["path"][-1:]):
+                used.add(i)
+                got.append(b["body"].strip())
+        if got:
+            kinds.append((label, "\n".join(got)))
     typ = [ln.strip() for b in blocks if any(MD_TYPE.search(n) for n in b["path"])
            for ln in b["body"].splitlines()
            if re.match(r"\s*([-*+]|\d+\.|\|)", ln) and not re.match(r"\s*\|[\s:|-]+\|?\s*$", ln)]
@@ -641,13 +690,14 @@ def design_rules(text: str | None, limit: int = RULES_LIMIT) -> str:
                 grab = ln.lower().startswith("typography")
             elif grab and ln.strip():
                 typ.append(ln.rstrip())
-    parts = []
-    if dos:
-        parts.append("Do's and Don'ts:\n" + "\n".join(dos))
-    if typ:
-        parts.append("Typography hierarchy (map web fonts to local stacks):\n" + "\n".join(typ))
+    head = ("Typography hierarchy (map web fonts to local stacks):\n" + _clip("\n".join(typ), 900)
+            if typ else "")
+    room = limit - len(head) - 2
+    share = max(300, room // max(len(kinds), 1))
+    parts = ([head] if head else []) + [f"{label}:\n{_clip(body, share - len(label) - 3)}"
+                                         for label, body in kinds]
     out = "\n\n".join(parts)
-    return out if len(out) <= limit else out[: limit - 4].rstrip() + "\n..."
+    return _clip(out, limit)
 
 
 def design_user(sd: "SiteContext", sid: str, *, notes: list[str] | None = None,
