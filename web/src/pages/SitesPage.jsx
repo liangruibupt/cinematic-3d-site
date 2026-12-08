@@ -262,11 +262,38 @@ export const DMD_LICENSE = {
   vibefather: 'CC BY-NC 4.0，个人非商用免费',
   paste: '用户提供',
 }
+// Where to browse each source in a new window; the filter box below accepts a copied name or link.
+const DMD_SITES = {
+  awesome: [
+    { url: 'https://getdesign.md', label: 'getdesign.md（每个品牌的预览）' },
+    { url: 'https://github.com/VoltAgent/awesome-design-md', label: 'GitHub 仓库（按分类的完整列表）' },
+  ],
+  vibefather: [{ url: 'https://vibefather.ai/templates', label: 'vibefather.ai/templates（在线演示和提示词）' }],
+}
+const DMD_HINT = {
+  awesome: '在新窗口里挑好后，把品牌名（如 claude）或它的 getdesign.md / GitHub 链接粘贴到下面的筛选框。',
+  vibefather: '在新窗口里挑好后，把模板标题，或模板页链接（vibefather.ai/templates/…）粘贴到下面的关键词框。',
+}
+// the page to open for one picked item
+const dmdItemUrl = (src, ref, item) => (src === 'awesome' ? `https://getdesign.md/${ref}/design-md`
+  : item?.url || `https://vibefather.ai/templates/${ref}`)
+// a pasted link -> its brand / slug (the server does the same: design_md.ref_from_text)
+export const dmdRefFromText = (src, q) => {
+  const re = src === 'awesome'
+    ? /(?:getdesign\.md\/|awesome-design-md\/(?:tree|blob)\/[^/]+\/design-md\/)([a-z0-9][a-z0-9._-]{0,63})/
+    : /vibefather\.ai\/(?:api\/v1\/)?templates\/([a-z0-9][a-z0-9._-]{0,63})/
+  const m = (q || '').trim().match(re)
+  return m ? m[1] : (q || '').trim()
+}
 const DMD_MAX = 80000
 const DMD_CSS = `
 .dm-list{display:flex;flex-wrap:wrap;gap:6px;max-height:180px;overflow:auto;margin-top:8px}
 .dm-list button{border:1px solid var(--line2);background:var(--card);border-radius:99px;padding:3px 11px;cursor:pointer;font-size:12px;color:var(--ink2)}
 .dm-list button.on{border-color:var(--accent);color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.dm-sites{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;font-size:13px;margin:0 0 10px}
+.dm-sites a{color:var(--accent)}
+.dm-sites small{flex-basis:100%;font-size:12px}
+.dm-copy{border:1px solid var(--line2);background:var(--card);border-radius:6px;padding:0 6px;margin-left:4px;font-size:11px;cursor:pointer}
 .dm-filters{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
 .dm-filters label{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--ink2)}
 .dm-filters select{border:1px solid var(--line2);border-radius:8px;padding:4px 8px;background:#fff;max-width:280px}
@@ -318,12 +345,15 @@ function DmdSearch({ source, design, setDesign }) {
 function AwesomeBrowse({ design, setDesign }) {
   const [cat, setCat] = useState('')
   const [q, setQ] = useState('')
-  const dq = useDebounced(q.trim(), 300)
+  const dq = useDebounced(dmdRefFromText('awesome', q), 300)
   const [cats] = useRows('/sites/design-md/awesome/categories')
   const [all, err] = useRows('/sites/design-md/awesome')
   const rows = (all || []).filter((r) => (!cat || r.category === cat) && (!dq
     || [r.ref, r.title, r.desc].some((s) => (s || '').toLowerCase().includes(dq.toLowerCase()))))
   const pick = (r) => r && setDesign({ source: 'awesome', ref: r.ref, item: r })
+  // a pasted name or link that names exactly one brand selects it
+  const exact = dq && (all || []).find((r) => r.ref === dq.toLowerCase())
+  useEffect(() => { if (exact && design.ref !== exact.ref) pick(exact) }, [exact?.ref]) // eslint-disable-line react-hooks/exhaustive-deps
   const groups = (cats || []).filter((c) => !cat || c.name === cat)
   return (
     <div>
@@ -372,13 +402,16 @@ function VibeBrowse({ design, setDesign }) {
   const [style, setStyle] = useState('')
   const [model, setModel] = useState('')
   const [q, setQ] = useState('')
-  const dq = useDebounced(q.trim(), 300)
+  const dq = useDebounced(dmdRefFromText('vibefather', q), 300)
   const [facets] = useRows('/sites/design-md/vibefather/facets')
   const p = new URLSearchParams({ q: dq, limit: '50', type, style })
   const [rows, err] = useRows(`/sites/design-md/vibefather?${p}`)
   const models = [...new Set((rows || []).map((r) => r.model).filter(Boolean))].sort()
   const shown = (rows || []).filter((r) => !model || r.model === model)
   const pick = (r) => setDesign({ source: 'vibefather', ref: r.ref, item: r })
+  // a pasted template link or slug that matches a result selects it
+  const exact = dq && (rows || []).find((r) => r.ref === dq)
+  useEffect(() => { if (exact && design.ref !== exact.ref) pick(exact) }, [exact?.ref]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div>
       <div className="st-form dm-filters">
@@ -459,6 +492,13 @@ function DesignMdPicker({ design, setDesign }) {
           <button key={k} role="tab" aria-selected={src === k} className={src === k ? 'on' : ''} onClick={() => choose(k)}>{l}</button>
         ))}
       </div>
+      {DMD_SITES[src] && <div className="dm-sites">
+        <span>到网站上挑：</span>
+        {DMD_SITES[src].map((s) => (
+          <a key={s.url} href={s.url} target="_blank" rel="noopener noreferrer">{s.label} ↗</a>
+        ))}
+        <small className="muted">{DMD_HINT[src]}</small>
+      </div>}
       {(src === 'awesome' || src === 'vibefather') && <DmdSearch key={src} source={src} design={design} setDesign={setDesign} />}
       {src === 'paste' && <>
         <textarea className="dm-text" value={design.text || ''} maxLength={DMD_MAX}
@@ -468,6 +508,10 @@ function DesignMdPicker({ design, setDesign }) {
       </>}
       {picked && <p className="muted" style={{ fontSize: 12, margin: '8px 0 0' }}>
         已选：<b>{src === 'paste' ? '粘贴的 DESIGN.md' : design.item?.title || design.ref}</b>
+        {src !== 'paste' && <> （<code>{design.ref}</code>
+          <button type="button" className="dm-copy" onClick={() => navigator.clipboard?.writeText(design.ref)}
+                  title="复制名称">复制</button>
+          · <a href={dmdItemUrl(src, design.ref, design.item)} target="_blank" rel="noopener noreferrer">在新窗口查看 ↗</a>）</>}
         {design.item?.model ? ` · 模板由 ${design.item.model} 生成` : ''} · 许可：{DMD_LICENSE[src]}
       </p>}
       {picked && src !== 'paste' && <DmdPreview source={src} ref_={design.ref} />}

@@ -224,3 +224,25 @@ def test_routes(env, net):
     assert env.get("/api/sites/design-md/awesome").status_code == 200
     paths_ = [r.path for r in __import__("app.site.api", fromlist=["router"]).router.routes]
     assert paths_.index("/api/sites/design-md/preview") < paths_.index("/api/sites/{site_id}")
+
+
+def test_ref_from_pasted_links():
+    f = D.ref_from_text
+    assert f("awesome", " https://getdesign.md/claude/design-md ") == "claude"
+    assert f("awesome", "https://github.com/VoltAgent/awesome-design-md/tree/main/design-md/bmw-m") == "bmw-m"
+    assert f("awesome", "Claude") == "Claude"                       # plain names pass through
+    assert f("vibefather", "https://vibefather.ai/templates/3d-flower-garden-toy?x=1") == "3d-flower-garden-toy"
+    assert f("vibefather", "garden") == "garden"
+
+
+def test_vibefather_slug_or_link_is_looked_up(net):
+    # VibeFather's own q matches titles, not slugs: a copied slug or link is fetched directly
+    net.pages[f"{VF}?limit=50&q=real-shape"] = json.dumps({"templates": []})
+    rows = D.search_vibefather("https://vibefather.ai/templates/real-shape", 50)
+    assert [r["ref"] for r in rows] == ["real-shape"] and rows[0]["model"] == "kimi-k3-1-pro"
+    net.pages[f"{VF}?limit=50&q=no-such-thing"] = json.dumps({"templates": []})
+    assert D.search_vibefather("no-such-thing", 50) == []           # unknown slug: empty, no error
+
+
+def test_awesome_filter_accepts_a_link(net):
+    assert [r["ref"] for r in D.list_awesome("https://getdesign.md/stripe/design-md")] == ["stripe"]
