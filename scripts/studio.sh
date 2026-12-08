@@ -30,7 +30,15 @@ case "${1:-status}" in
     echo "started (pid $(cat "$PIDFILE")) on http://127.0.0.1:$PORT (log $DATA/server.log)"
     ;;
   stop)
-    if running; then kill "$(cat "$PIDFILE")"; echo "stopped pid $(cat "$PIDFILE")"; else echo "not running"; fi
+    if running; then
+      PID="$(cat "$PIDFILE")"
+      kill "$PID"
+      # wait for the old server to exit: until then it may still take a request and start a
+      # job thread that dies with it (a stop + start right after each other lost a job)
+      for _ in $(seq 1 40); do kill -0 "$PID" 2>/dev/null || break; sleep 0.25; done
+      if kill -0 "$PID" 2>/dev/null; then echo "pid $PID did not exit in 10 s" >&2; exit 1; fi
+      echo "stopped pid $PID"
+    else echo "not running"; fi
     rm -f "$PIDFILE"
     ;;
   status)

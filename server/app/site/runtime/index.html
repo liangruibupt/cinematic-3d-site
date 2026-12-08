@@ -8,7 +8,10 @@
 :root{--bg:#101010;--ink:#f2f2f2;--dim:#909090;--accent:#e0603f;--accent2:#7fb0c8;
   --font-head:"Noto Sans CJK SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;--font-body:var(--font-head);
   --t-h1:4.2rem;--t-h2:2.6rem;--t-body:1.1rem;--t-label:.95rem;
-  --panel:color-mix(in srgb,var(--bg) 88%,transparent);--panel-fade:clamp(180px,14vw,320px)}
+  --panel:color-mix(in srgb,var(--bg) 88%,transparent);--panel-fade:clamp(180px,14vw,320px);
+  --ui-radius:2px;--h-weight:700;--ui-card:color-mix(in srgb,var(--bg) 92%,#fff);
+  --ui-rule:color-mix(in srgb,var(--dim) 35%,transparent);--kicker:var(--accent);
+  --hero-overlay:#000;--hero-ink:#fff}
 /* cinematic scale: 16px root up to ~1500px wide, growing to ~18.5px at 1920 and 20px max */
 html{font-size:clamp(16px,calc(.55vw + 8px),20px)}
 html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body)}
@@ -83,6 +86,29 @@ table.specs sup{color:var(--accent);margin-left:.25em;font-size:.7em}
 .ready #loading{opacity:0;pointer-events:none}
 .capture *{transition:none!important}
 .capture.ready #loading{display:none}
+/* theme.ui (design.normalize_ui): components carried over from a DESIGN.md */
+#kicker{color:var(--kicker)}
+#heading{font-weight:var(--h-weight)}
+.hs-card{border-radius:var(--ui-radius)}
+.ui-kicker-rule #kicker{display:flex;align-items:center;gap:12px}
+.ui-kicker-rule #kicker::before{content:"";flex:0 0 24px;height:2px;background:var(--accent)}
+.ui-kicker-rule.layout-right #kicker{flex-direction:row-reverse}
+.ui-kicker-rule.layout-center #kicker{justify-content:center}
+.ui-specs-card table.specs{background:var(--ui-card);border:1px solid var(--ui-rule);border-radius:var(--ui-radius);
+  border-collapse:separate;border-spacing:0;padding:.35rem 1rem}
+.ui-specs-card table.specs th,.ui-specs-card table.specs td{border-bottom-color:var(--ui-rule)}
+.ui-specs-card table.specs tr:last-child th,.ui-specs-card table.specs tr:last-child td{border-bottom:0}
+.ui-label-solid .hs-card{background:var(--ui-card);-webkit-backdrop-filter:none;backdrop-filter:none;
+  border:1px solid var(--ui-rule);border-left:2px solid var(--accent);box-shadow:none}
+.ui-label-solid .hs-card.hs-flip{border-left:1px solid var(--ui-rule);border-right:2px solid var(--accent)}
+/* photo-style hero: full-screen overlay, light text (contrast checked in normalize_ui) */
+.ui-hero-overlay.kind-hero #scrim{background:linear-gradient(90deg,color-mix(in srgb,var(--hero-overlay) 72%,transparent) 0,
+  color-mix(in srgb,var(--hero-overlay) 38%,transparent) 55%,color-mix(in srgb,var(--hero-overlay) 18%,transparent) 100%)!important}
+.ui-hero-overlay.kind-hero #copy::before{display:none}
+.ui-hero-overlay.kind-hero #copy,.ui-hero-overlay.kind-hero #heading{color:var(--hero-ink)}
+.ui-hero-overlay.kind-hero #body{color:color-mix(in srgb,var(--hero-ink) 88%,transparent)}
+.ui-hero-overlay.kind-hero #kicker{color:var(--hero-ink)}
+.ui-hero-overlay.kind-hero table.specs th{color:color-mix(in srgb,var(--hero-ink) 75%,transparent)}
 @media (max-width:800px){
   #copy,.layout-right #copy,.layout-center #copy{left:5vw;right:5vw;width:auto;transform:none;
     justify-content:flex-end;padding-bottom:9vh;text-align:left}

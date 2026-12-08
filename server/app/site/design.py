@@ -304,6 +304,64 @@ def _post(v, base, problems) -> dict:
     return out
 
 
+# theme.ui: how the page's own components look (the text layer drawn by runtime/site.js),
+# so a DESIGN.md's eyebrows, cards, radii and photo-style hero carry over. Every field is
+# optional; DEFAULT_UI is the look the runtime had before theme.ui existed.
+DEFAULT_UI = {"radius": 2, "kicker": "plain", "kicker_color": "accent", "heading_weight": 700,
+              "specs": "lines", "label": "glass", "card_bg": None, "rule": None,
+              "hero": "page", "hero_overlay": None, "hero_ink": None}
+UI_ENUMS = {"kicker": ("plain", "rule"), "kicker_color": ("accent", "dim", "ink"),
+            "specs": ("lines", "card"), "label": ("glass", "solid"), "hero": ("page", "overlay")}
+
+
+def _lum(hex_: str) -> float:
+    h = hex_.lstrip("#")
+    h = "".join(c * 2 for c in h) if len(h) == 3 else h
+    def ch(i):
+        c = int(h[i:i + 2], 16) / 255
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    return 0.2126 * ch(0) + 0.7152 * ch(2) + 0.0722 * ch(4)
+
+
+def contrast(a: str, b: str) -> float:
+    la, lb = sorted((_lum(a), _lum(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
+
+
+def normalize_ui(raw, palette: dict, problems: list) -> dict:
+    """theme.ui with enums, the radius (0-24 px) and the weight (300-800) checked, colours
+    #rrggbb or a palette name (resolved), and an overlay hero kept only when its ink has at
+    least 4.5:1 contrast on the overlay colour."""
+    raw = raw if isinstance(raw, dict) else {}
+    ui = dict(DEFAULT_UI)
+    for k, opts in UI_ENUMS.items():
+        v = raw.get(k, ui[k])
+        if v in opts:
+            ui[k] = v
+        else:
+            problems.append(f"ui.{k}: {v!r} not in {opts} (reset)")
+    ui["radius"] = round(_num(raw.get("radius"), 0, 24, DEFAULT_UI["radius"]))
+    ui["heading_weight"] = int(round(_num(raw.get("heading_weight"), 300, 800,
+                                          DEFAULT_UI["heading_weight"]) / 100) * 100)
+    for k in ("card_bg", "rule", "hero_overlay", "hero_ink"):
+        v = raw.get(k)
+        if v in PALETTE_KEYS:
+            v = palette.get(v)
+        if v is None or v == "":
+            ui[k] = None
+        elif isinstance(v, str) and HEX.match(v):
+            ui[k] = v
+        else:
+            problems.append(f"ui.{k}: {v!r} is not #rrggbb (dropped)")
+            ui[k] = None
+    if ui["hero"] == "overlay":
+        ov, ink = ui["hero_overlay"], ui["hero_ink"]
+        if not (ov and ink) or contrast(ov, ink) < 4.5:
+            problems.append("ui.hero overlay needs hero_overlay + hero_ink with contrast >= 4.5 (page hero)")
+            ui["hero"], ui["hero_overlay"], ui["hero_ink"] = "page", None, None
+    return ui
+
+
 def normalize_theme(raw: dict | None, base: dict | None = None,
                     moods: list[str] | tuple = ()) -> tuple[dict, list[str]]:
     """theme.json schema (§6): raw over base (a preset or the previous theme) over
@@ -365,6 +423,7 @@ def normalize_theme(raw: dict | None, base: dict | None = None,
     t["moods"], t["mood_default"] = out_moods, md
     t["hotspot_style"] = str(t.get("hotspot_style") or DEFAULT_THEME["hotspot_style"])[:300]
     t["notes"] = str(t.get("notes") or "")[:1500]
+    t["ui"] = normalize_ui(t.get("ui"), t["palette"], problems)
     if preset_id:
         t["preset"] = str(preset_id)
     return t, problems
@@ -444,6 +503,16 @@ Write:
    // bloom 0..1.5 (or {strength, radius, threshold}); dof null or {focus: metres, aperture: 0.002}
    // (depth of field is expensive: leave it null unless a shot needs it); grain 0..0.3; vignette 0..1
  "layout": "left|right|center",        // side of the text column
+ "ui": {"radius": 2, "kicker": "plain|rule", "kicker_color": "accent|dim|ink",
+        "heading_weight": 700, "specs": "lines|card", "label": "glass|solid",
+        "card_bg": "#rrggbb|null", "rule": "#rrggbb|null",
+        "hero": "page|overlay", "hero_overlay": "#rrggbb|null", "hero_ink": "#rrggbb|null"},
+   // the page's own text components (the runtime draws the kicker, heading, body, the specs
+   // table and hotspot labels; sections only draw the 3D scene). radius 0-24 px for cards and
+   // labels; kicker "rule" = a short accent line before the eyebrow; specs "card" = the specs
+   // table on a card (card_bg, 1px rule border); label "solid" = hotspot labels on that card
+   // style; hero "overlay" = the first section's text in hero_ink over a full-screen
+   // hero_overlay scrim (a photo-style hero; contrast >= 4.5). Omit ui for the default look.
  "hotspot_style": "how hotspot markers and labels look (one sentence)",
  "notes": "colour meanings, camera language, density rules (Chinese)"}
 The moods object MUST contain every mood name the plan's sections use (listed in the user
@@ -622,8 +691,10 @@ IMAGERY_RULE = (
     "This DESIGN.md has an imagery section, and the site has no photos: the 3D scene stands "
     "in for that imagery, so here the DESIGN.md beats the style preset for the scene's look "
     "too. Match its subject matter, sky, light, colour temperature, atmosphere and "
-    "composition (for example a full-bleed landscape hero means a full-bleed scene with the "
-    "headline over a soft scrim in its overlay colour). Keep from the preset only what the "
+    "composition (for example a full-bleed landscape hero means a full-bleed scene, a strong "
+    "sky with real colour rather than page-coloured fog, and ui.hero \"overlay\" for the "
+    "headline). Let the scene's sky and fog take the imagery's colours instead of fading into "
+    "the page background. Keep from the preset only what the "
     "DESIGN.md does not decide: camera pacing, post-processing strength, layout side and "
     "hotspot behaviour. Drop preset traits that contradict it (paper fog, matte "
     "printed-illustration look, glow, neon) and say so in the reason.")
@@ -647,10 +718,14 @@ def design_md_text(text: str, meta: dict | None, limit: int = 12000) -> str:
             "typography, spacing, cards, buttons, labels, do's and don'ts) > the style preset, "
             "which only supplies the 3D scene (moods, light, post, layout, hotspot style). "
             "Take theme.palette, theme.font, theme.type and the text styling from it.\n"
-            "Rebuild its signature page components in the section HTML with the kit: eyebrows, "
-            "primary and secondary buttons, cards, pills/chips, badges or stamps, rules and "
-            "captions, with its radii, borders and spacing. A page that only borrows its colours "
-            "does not follow it.\n"
+            "Carry its signature page components into theme.ui (the runtime draws the text, "
+            "sections only draw the 3D scene): its corner radius, an eyebrow with a short accent "
+            "rule if it has one, its heading weight, card surfaces and hairline colour for the "
+            "specs table and hotspot labels (specs \"card\", label \"solid\"), and, when its hero "
+            "is a full-bleed photo with light text over a dark overlay, ui.hero \"overlay\" "
+            "with that overlay colour and text colour. Stamps, pills and badges it describes can "
+            "be drawn in the 3D scene as flat discs and rings. A page that only borrows its "
+            "colours does not follow it.\n"
             + (IMAGERY_RULE + "\n" if has_imagery(body) else "")
             + FONT_RULE + "\n"
             "Borrow the design system only: never copy the brand's logo, name, slogans or "
