@@ -162,11 +162,26 @@ def _awesome_all() -> list[dict]:
                                       else len(order), x["title"].lower()))
 
 
+_URL_REF = {
+    "awesome": re.compile(r"(?:getdesign\.md/|awesome-design-md/(?:tree|blob)/[^/]+/design-md/)"
+                          r"([a-z0-9][a-z0-9._-]{0,63})"),
+    "vibefather": re.compile(r"vibefather\.ai/(?:api/v1/)?templates/([a-z0-9][a-z0-9._-]{0,63})"),
+}
+
+
+def ref_from_text(source: str, q: str) -> str:
+    """A pasted link (getdesign.md/<brand>, the GitHub folder, vibefather.ai/templates/<slug>)
+    becomes its brand / slug; anything else is returned stripped."""
+    q = (q or "").strip()
+    m = _URL_REF[source].search(q)
+    return m.group(1) if m else q
+
+
 def list_awesome(q: str = "", category: str = "") -> list[dict]:
     """[{ref, title, url, category, desc}] in README category order, then by title. The full
     list is cached 24 h; q (name or description) and category filter it."""
     rows = _cached("awesome2", 24 * 3600, _awesome_all)
-    q, category = (q or "").strip().lower(), (category or "").strip()
+    q, category = ref_from_text("awesome", q).lower(), (category or "").strip()
     return [r for r in rows if (not category or r["category"] == category)
             and (not q or q in r["ref"] or q in r["title"].lower() or q in r["desc"].lower())]
 
@@ -198,7 +213,7 @@ def _vf_row(t: dict) -> dict | None:
 def search_vibefather(q: str = "", limit: int = 20, type: str = "", style: str = "") -> list[dict]:
     """[{ref, title, tagline, model, preview, url}]; cached 1 h per (q, limit, type, style).
     type / style are VibeFather tag slugs (VF_TYPES / VF_STYLES or any slug)."""
-    q = (q or "").strip()[:100]
+    q = ref_from_text("vibefather", q)[:100]
     limit = max(1, min(int(limit or 20), 50))
     type, style = (type or "").strip(), (style or "").strip()
     for v in (type, style):
@@ -211,7 +226,21 @@ def search_vibefather(q: str = "", limit: int = 20, type: str = "", style: str =
         items = data.get("templates") if isinstance(data, dict) else data
         if not isinstance(items, list):
             raise DesignMdError("VibeFather 返回格式不对", 502)
-        return [r for r in (_vf_row(t) for t in items if isinstance(t, dict)) if r][:limit]
+        rows = [r for r in (_vf_row(t) for t in items if isinstance(t, dict)) if r][:limit]
+        # VibeFather's q matches titles, not slugs: a slug copied from a template URL
+        # (vibefather.ai/templates/<slug>) is looked up directly
+        if "-" in q and REF.fullmatch(q) and not any(r["ref"] == q for r in rows):
+            try:
+                m = _json(f"{VF_API}/{q}")
+                m = m.get("template", m) if isinstance(m, dict) else {}
+                row = _vf_row({"slug": q, **m})
+                if row:
+                    ex = [e for e in (m.get("examples") or []) if isinstance(e, dict) and e.get("model")]
+                    row["model"] = row["model"] or (str(ex[0]["model"]) if ex else None)
+                    rows = [row] + rows[: limit - 1]
+            except DesignMdError:
+                pass
+        return rows
     return _cached(f"vf|{q}|{limit}|{type}|{style}", 3600, go)
 
 

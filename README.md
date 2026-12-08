@@ -45,7 +45,9 @@ VibeFather 和 awesome-design-md 的 `DESIGN.md` 可以直接在生成器里选�
 - **VibeFather**：不用记模板名。打开就列出模板卡片（预览图、标题、简介、生成它的模型），用「类型」（落地页、作品集、游戏、讲解……）、「风格」（极简、杂志、暗色……）和「生成模型」三个下拉缩小范围，关键词可选。每次最多显示 50 个。
 - **粘贴**：直接粘贴一份自己的 `DESIGN.md`。
 
-选好后显示许可证，可以展开看全文。作品页显示用的是哪份、链接、许可证，VibeFather 的还显示生成它的模型。
+选 awesome-design-md 或 VibeFather 时，上方有「到网站上挑」的链接，在新窗口打开：awesome-design-md 是 [getdesign.md](https://getdesign.md)（每个品牌的预览）和 [GitHub 仓库](https://github.com/VoltAgent/awesome-design-md)（按分类的完整列表），VibeFather 是 [vibefather.ai/templates](https://vibefather.ai/templates)（在线演示和提示词）。在那边挑好后，把品牌名、模板标题或页面链接（`getdesign.md/<品牌>`、GitHub 目录、`vibefather.ai/templates/<模板>`）粘贴到筛选框，正好对上一个时会自动选中。
+
+选好后显示名称（带「复制」按钮）、「在新窗口查看」该品牌或模板的页面、许可证，可以展开看全文。作品页显示用的是哪份、链接、许可证，VibeFather 的还显示生成它的模型。
 
 接口：`POST /api/sites` 的请求体加可选的 `design_md: {source, ref?, text?}`，`source` 是 `awesome`、`vibefather` 或 `paste`；`ref` 是品牌目录名（如 `claude`）或模板 slug（如 `3d-flower-garden-toy`），`paste` 时用 `text`。服务端先取到文件再建任务，取不到就返回错误。另有三个查询接口：
 
