@@ -262,3 +262,10 @@ def test_runtime_applies_theme_ui():
         assert k in js or k.replace("ui-", "") in js, k
         assert k in html, k
     assert "theme.ui" in D.design_md_text("# X\n## Colors\n- a", {"title": "X"})
+
+
+def test_overlay_hero_left_out_of_sky_checks():
+    plan = {"sections": [{"id": "hero", "kind": "hero"}, {"id": "a", "kind": "feature"}]}
+    assert ev.overlay_hero_ids(plan, {"ui": {"hero": "overlay"}}) == ["hero"]
+    assert ev.overlay_hero_ids(plan, {"ui": {"hero": "page"}}) == []
+    assert ev.overlay_hero_ids(plan, {}) == []

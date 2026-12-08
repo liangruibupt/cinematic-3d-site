@@ -262,7 +262,8 @@ def global_review(sd: "SiteContext", sources: dict, groups: list[list[str]], log
         sky_de = float(sky_de)
         if sky_de > 0:
             mid = {st["section"]: pth for st, pth in zip(shots, paths) if st["p"] == P_MID}
-            sky = E.sky_drift({s: mid[s] for s in ids if s in mid and s not in failed},
+            dark = set(E.overlay_hero_ids(sd.plan, sd.theme))   # darkened on purpose
+            sky = E.sky_drift({s: mid[s] for s in ids if s in mid and s not in failed and s not in dark},
                               sd.theme or {}, sky_de)
             auto += [a for a in sky_issues(sky) if a["section"] in ids]
     except Exception:  # noqa: BLE001 - a broken measurement never blocks the review

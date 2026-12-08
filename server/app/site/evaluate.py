@@ -527,6 +527,14 @@ def sky_drift(paths: dict, theme: dict | None = None, max_de: float = SKY_DE) ->
             "pairs": pairs, "drift": [q for q in pairs if q["de"] > max_de], "threshold": max_de}
 
 
+def overlay_hero_ids(plan: dict | None, theme: dict | None) -> list[str]:
+    """Hero sections drawn under a theme.ui.hero "overlay" scrim (design.normalize_ui). Their
+    stills are darkened on purpose, so the sky-colour checks leave them out."""
+    if ((theme or {}).get("ui") or {}).get("hero") != "overlay":
+        return []
+    return [s["id"] for s in (plan or {}).get("sections") or [] if s.get("kind") == "hero"]
+
+
 def check_sky_consistency(plan: dict, theme: dict, stills: list[dict] | None, max_de: float = SKY_DE) -> dict:
     if stills is None:
         return _skip("sky_consistency", "没有截图结果（render_stills 不可用）", max_de)
@@ -539,6 +547,8 @@ def check_sky_consistency(plan: dict, theme: dict, stills: list[dict] | None, ma
                     best = st
         if best is not None:
             paths[s["id"]] = best["path"]
+    for sid in overlay_hero_ids(plan, theme):
+        paths.pop(sid, None)
     if len(paths) < 2:
         return _skip("sky_consistency", "少于两节截图", max_de)
     r = sky_drift(paths, theme, max_de)
